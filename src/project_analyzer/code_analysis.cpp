@@ -286,21 +286,38 @@ QList<int> search(const Inventory &inventory, const QString &query, const QStrin
     static const QSet<QString> stop{"the","and","this","that","which","where","what","about","with","from",
         "explain","analyze","review","project","codebase","my","for","how","are","does"};
     auto tokens = query.toLower().split(breaks, Qt::SkipEmptyParts);
+    for (auto &token : tokens) if (token.endsWith('.')) token.chop(1);
     tokens.removeIf([](const QString &token) { return token.size() < 2 || stop.contains(token); });
     tokens.removeDuplicates();
     tokens = tokens.mid(0, 28);
     const auto phrase = query.toLower().trimmed();
     const bool overview = tokens.isEmpty() || phrase.contains("architecture") || phrase.contains("overview")
-        || phrase.contains("analyze my project") || phrase.contains("how this project starts");
+        || phrase.contains("analyze my project") || phrase.contains("how this project starts")
+        || phrase.contains("project summary") || phrase.contains("summarize this project")
+        || phrase.contains("entry point");
     QSet<QString> entry, docs, related;
     for (const auto &file : inventory.files) {
         if (file.entry) entry.insert(file.path);
         if (file.config || file.doc) docs.insert(file.path);
     }
-    if (!selected.isEmpty())
-        for (const auto &edge : inventory.relationships)
-            if (edge.resolved && (edge.from == selected || edge.target == selected))
-                related.insert(edge.from == selected ? edge.target : edge.from);
+    QSet<QString> anchors;
+    if (!selected.isEmpty()) anchors.insert(selected);
+    for (const auto &chunk : inventory.chunks) {
+        const auto symbol = chunk.symbol.toLower();
+        const auto path = chunk.path.toLower();
+        const auto stem = QFileInfo(path).completeBaseName();
+        for (const auto &token : tokens) {
+            if (token == symbol || token == path || token == stem) {
+                anchors.insert(chunk.path);
+                break;
+            }
+        }
+    }
+    for (const auto &edge : inventory.relationships) {
+        if (!edge.resolved || edge.inferred) continue;
+        if (anchors.contains(edge.from)) related.insert(edge.target);
+        if (anchors.contains(edge.target)) related.insert(edge.from);
+    }
     QList<std::pair<double, int>> ranked;
     for (int i = 0; i < inventory.chunks.size(); ++i) {
         const auto &chunk = inventory.chunks[i];
