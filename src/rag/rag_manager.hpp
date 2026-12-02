@@ -70,6 +70,9 @@ public:
     [[nodiscard]] static QString formatHitsForPrompt(const QString &query,
                                                      const QList<SearchHit> &hits);
 
+    [[nodiscard]] static float cosineSimilarity(const QVector<float> &a,
+                                                const QVector<float> &b);
+
 signals:
     void indexingStarted(int fileCount);
     void indexingProgress(int processed, int total, const QString &currentFile);
@@ -98,8 +101,7 @@ private:
     void removeSourceChunks(const QString &source);
     void advanceFile();
 
-    [[nodiscard]] static float cosineSimilarity(const QVector<float> &a,
-                                                const QVector<float> &b);
+
 
     QVector<Chunk> m_chunks;
     QString m_storageDirectory;

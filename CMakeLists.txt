@@ -28,12 +28,20 @@ set(TITANAI_MONITORING_SOURCES
     src/monitoring/ai_performance_advisor.cpp
 )
 
+set(TITANAI_PROJECT_ANALYZER_SOURCES
+    src/project_analyzer/project_scanner.cpp
+    src/project_analyzer/code_analysis.cpp
+    src/project_analyzer/project_analyzer.cpp
+)
+
 # Add target executable
 add_executable(TitanAI
     src/main.cpp
     resources.qrc
     src/gui/main_window.cpp
     src/gui/performance_page.cpp
+    src/gui/project_analyzer_page.cpp
+    ${TITANAI_PROJECT_ANALYZER_SOURCES}
     ${TITANAI_MONITORING_SOURCES}
     src/gui/model_dialog.cpp
     src/gui/voice_settings_dialog.cpp
@@ -127,6 +135,7 @@ endif()
 # Test runner executable
 add_executable(titanai_tests
     tests/test_all.cpp
+    ${TITANAI_PROJECT_ANALYZER_SOURCES}
     ${TITANAI_MONITORING_SOURCES}
     src/agent/agent.cpp
     src/llm/ollama_client.cpp
@@ -197,3 +206,18 @@ target_link_libraries(titanai_monitoring_tests PRIVATE Qt6::Core Qt6::Network Qt
 enable_testing()
 add_test(NAME titanai_tests COMMAND titanai_tests)
 add_test(NAME titanai_monitoring_tests COMMAND titanai_monitoring_tests)
+
+add_executable(titanai_project_analyzer_tests
+    tests/project_analyzer/test_project_analyzer.cpp
+    src/gui/project_analyzer_page.cpp
+    ${TITANAI_PROJECT_ANALYZER_SOURCES}
+    src/llm/ollama_client.cpp
+    src/rag/embedding_client.cpp
+    src/rag/rag_manager.cpp
+    src/rag/text_chunker.cpp
+    src/rag/text_extractor.cpp
+)
+target_include_directories(titanai_project_analyzer_tests PRIVATE src)
+target_link_libraries(titanai_project_analyzer_tests PRIVATE Qt6::Core Qt6::Network Qt6::Widgets Qt6::Test)
+target_compile_options(titanai_project_analyzer_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME titanai_project_analyzer_tests COMMAND titanai_project_analyzer_tests)

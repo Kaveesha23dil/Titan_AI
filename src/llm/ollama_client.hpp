@@ -7,6 +7,7 @@
 #include <QByteArray>
 #include <QJsonArray>
 #include <QNetworkAccessManager>
+#include <QPointer>
 
 class QNetworkReply;
 
@@ -28,7 +29,9 @@ public:
 
     void sendPrompt(const QString &prompt);
     void sendImagePrompt(const QString &prompt, const QList<QByteArray> &encodedImages, const QString &modelOverride = QString());
-    void requestCompletion(const QString &prompt, int timeoutMs = 0);
+    void requestCompletion(const QString &prompt, int timeoutMs = 0, QNetworkAccessManager *transport = nullptr,
+                           bool structuredJson = false);
+    void cancelCompletion();
     void requestImageCompletion(const QString &prompt, const QList<QByteArray> &encodedImages, const QString &modelOverride = QString());
     void setModel(const QString &model);
     [[nodiscard]] const QString& model() const;
@@ -53,6 +56,7 @@ private:
     void handleCompletionReply(QNetworkReply *reply);
 
     QNetworkAccessManager m_networkManager;
+    QPointer<QNetworkReply> m_completion;
     QUrl m_endpointUrl{QStringLiteral("http://127.0.0.1:11434/api/chat")};
     QUrl m_warmupUrl{QStringLiteral("http://127.0.0.1:11434/api/generate")};
     QString m_model{QStringLiteral("gemma3:4b")};

@@ -15,6 +15,10 @@ Agent::Agent(QObject *parent)
     : QObject(parent)
     , m_ollamaClient(this)
 {
+    connect(&m_projectAnalyzer, &ProjectAnalysis::ProjectAnalyzer::answerReady, this,
+            [this](const ProjectAnalysis::Answer &answer, bool central) {
+                if (central) emit responseReceived(answer.plainText());
+            });
     connect(&m_performanceAdvisor, &Monitoring::AIPerformanceAdvisor::answerReady,
             this, &Agent::responseReceived);
     connect(&m_ollamaManager, &OllamaManager::modelError, this, [this] { m_performanceModelReady = false; });
@@ -124,6 +128,11 @@ void Agent::sendMessage(const QString &message)
     m_chatHistoryManager.appendMessage(QStringLiteral("user"), message);
 
     if (handleChatHistoryQuery(message)) {
+        return;
+    }
+
+    if (ProjectAnalysis::ProjectAnalyzer::isProjectQuestion(message)) {
+        m_projectAnalyzer.ask(message, {}, 0, currentModel(), m_performanceModelReady, true);
         return;
     }
 
