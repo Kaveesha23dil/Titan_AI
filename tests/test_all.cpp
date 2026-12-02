@@ -217,6 +217,24 @@ class TitanAiTestSuite : public QObject {
     Q_OBJECT
 
 private slots:
+    void testProjectAnalyzerRoutesChatToSelectedSource() {
+        QTemporaryDir project;
+        QVERIFY(project.isValid());
+        QFile source(project.filePath("main.cpp"));
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        QVERIFY(source.write("int main() { return 0; }\n") > 0);
+        source.close();
+        Agent agent;
+        auto &analyzer = agent.projectAnalyzer();
+        QVERIFY(analyzer.registerProject(project.path()).isEmpty());
+        QTRY_VERIFY(analyzer.inventory());
+        QSignalSpy answer(&agent, &Agent::responseReceived);
+        agent.sendMessage("Analyze my project.");
+        QTRY_COMPARE(answer.size(), 1);
+        QVERIFY(answer.first().first().toString().contains("main.cpp:1"));
+        analyzer.removeProject();
+    }
+
     void testPerformanceChatUsesLiveMeasurements() {
         Agent agent;
         const auto original = agent.monitoringService().configuration();

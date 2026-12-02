@@ -4,6 +4,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
+#include <QNetworkProxy>
+#include <cmath>
 #include <QNetworkRequest>
 #include <QUrl>
 
@@ -32,7 +34,9 @@ QVector<float> toVector(const QJsonArray &array)
     QVector<float> values;
     values.reserve(array.size());
     for (const QJsonValue &value : array) {
-        values.append(static_cast<float>(value.toDouble()));
+        const auto number = static_cast<float>(value.toDouble());
+        if (!value.isDouble() || !std::isfinite(number)) return {};
+        values.append(number);
     }
     return values;
 }
@@ -42,6 +46,7 @@ QVector<float> toVector(const QJsonArray &array)
 EmbeddingClient::EmbeddingClient(QObject *parent)
     : QObject(parent)
 {
+    m_networkManager.setProxy(QNetworkProxy::NoProxy);
 }
 
 void EmbeddingClient::setModel(const QString &model)
@@ -56,7 +61,7 @@ const QString &EmbeddingClient::model() const
     return m_model;
 }
 
-void EmbeddingClient::requestEmbedding(const QString &text)
+void EmbeddingClient::requestEmbedding(const QString &text, QNetworkAccessManager *transport)
 {
     const QString trimmed = text.trimmed();
     if (trimmed.isEmpty() || m_busy) {
@@ -64,8 +69,21 @@ void EmbeddingClient::requestEmbedding(const QString &text)
     }
 
     m_lastText = trimmed;
+    m_transport = transport;
     m_busy = true;
     sendRequest(m_lastText, true);
+}
+
+void EmbeddingClient::cancel()
+{
+    if (m_reply) {
+        disconnect(m_reply, nullptr, this, nullptr);
+        m_reply->abort();
+        m_reply->deleteLater();
+        m_reply = nullptr;
+    }
+    m_busy = false;
+    m_lastText.clear();
 }
 
 void EmbeddingClient::sendRequest(const QString &text, bool useLegacyEndpoint)
@@ -76,6 +94,7 @@ void EmbeddingClient::sendRequest(const QString &text, bool useLegacyEndpoint)
 
     QNetworkRequest request(url);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     request.setTransferTimeout(kRequestTimeoutMs);
 
     QJsonObject payload;
@@ -86,9 +105,10 @@ void EmbeddingClient::sendRequest(const QString &text, bool useLegacyEndpoint)
         payload[QStringLiteral("input")] = text;
     }
 
-    QNetworkReply *reply = m_networkManager.post(
+    QNetworkReply *reply = (m_transport ? m_transport.data() : &m_networkManager)->post(
         request, QJsonDocument(payload).toJson(QJsonDocument::Compact));
 
+    m_reply = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply, useLegacyEndpoint]() {
         handleReply(reply, useLegacyEndpoint);
     });
@@ -96,6 +116,7 @@ void EmbeddingClient::sendRequest(const QString &text, bool useLegacyEndpoint)
 
 void EmbeddingClient::handleReply(QNetworkReply *reply, bool usedLegacyEndpoint)
 {
+    m_reply = nullptr;
     reply->deleteLater();
 
     const int statusCode =
@@ -144,5 +165,7 @@ void EmbeddingClient::handleReply(QNetworkReply *reply, bool usedLegacyEndpoint)
         return;
     }
 
-    emit embeddingReady(toVector(embeddingArray));
+    const auto vector = embeddingArray.size() <= 4096 ? toVector(embeddingArray) : QVector<float>{};
+    if (vector.isEmpty()) emit embeddingError(QStringLiteral("Invalid embedding vector."));
+    else emit embeddingReady(vector);
 }

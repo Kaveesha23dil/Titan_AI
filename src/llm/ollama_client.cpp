@@ -192,7 +192,7 @@ void OllamaClient::sendChatMessage(const QJsonObject &userMessageObj)
     });
 }
 
-void OllamaClient::requestCompletion(const QString &prompt, int timeoutMs)
+void OllamaClient::requestCompletion(const QString &prompt, int timeoutMs, QNetworkAccessManager *transport, bool structuredJson)
 {
     QString trimmedPrompt = prompt.trimmed();
     if (trimmedPrompt.isEmpty()) {
@@ -215,15 +215,32 @@ void OllamaClient::requestCompletion(const QString &prompt, int timeoutMs)
     payloadObj[QStringLiteral("messages")] = messages;
     payloadObj[QStringLiteral("stream")] = false;
     payloadObj[QStringLiteral("keep_alive")] = kDefaultKeepAlive;
-    payloadObj[QStringLiteral("options")] = defaultOllamaOptions();
+    auto options = defaultOllamaOptions();
+    if (structuredJson) {
+        options["num_ctx"] = 4096;
+        options["num_predict"] = 650;
+        payloadObj["format"] = "json";
+    }
+    payloadObj[QStringLiteral("options")] = options;
 
-    QNetworkReply *reply = m_networkManager.post(
+    QNetworkReply *reply = (transport ? transport : &m_networkManager)->post(
         request, QJsonDocument(payloadObj).toJson(QJsonDocument::Compact));
 
+    m_completion = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        if (m_completion == reply) m_completion = nullptr;
         handleCompletionReply(reply);
         reply->deleteLater();
     });
+}
+
+void OllamaClient::cancelCompletion()
+{
+    if (!m_completion) return;
+    disconnect(m_completion, nullptr, this, nullptr);
+    m_completion->abort();
+    m_completion->deleteLater();
+    m_completion = nullptr;
 }
 
 void OllamaClient::requestImageCompletion(const QString &prompt,

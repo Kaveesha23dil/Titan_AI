@@ -93,6 +93,66 @@ includes an offscreen dashboard test. It can run without GPU telemetry or Ollama
 The existing application suite includes a live inference test that requires Ollama
 with `qwen2.5-coder:3b` installed.
 
+## AI Project Analyzer
+
+Open **AI Project Analyzer** in the sidebar or Developer Hub. Pick a directory or
+enter its absolute path and select **Register path**. TitanAI remembers registered
+projects by canonical path. Switch projects from the selector. **Remove project**
+removes its registration and local vectors while leaving its source files in place.
+
+- **Scan** reads the registered project and prepares exact search. **Reindex** uses
+  the existing local Ollama embedding client to embed new and changed chunks. It
+  reuses cached vectors for unchanged chunks and prunes vectors for removed source.
+  Use **Settings → Rebuild semantic index** to regenerate the vectors. Exact search
+  and the inventory remain available when Ollama or its embedding model is offline.
+- **Overview** shows observed file and directory counts, language, framework
+  indicators, and source-line statistics. Comment counts, entry points, and module
+  boundaries are approximate. **Files** offers a directory tree, search, syntax
+  highlighting, and explanations of the selected file or code at the cursor.
+- **Architecture** shows resolved import/include relationships and directory
+  structure. Click a node to inspect its files, or double-click a relationship to
+  open the declaration. Export the diagram as PNG.
+- **Dependencies** lists declarations and version constraints recognized in local
+  manifests. **Findings** shows measured or heuristic evidence, severity, source
+  ranges, potential benefits, and suggested improvements. Findings need review.
+- **Ask about project** provides answers with project-relative source references.
+  Use ordinary chat for questions such as “Analyze my project” or “Explain this
+  codebase.” The active project supplies the context. **Preview proposed fix** asks
+  Ollama for a textual diff for review.
+- **Export report** saves the measured inventory and findings as Markdown or JSON.
+  **Clear index** removes the project's vector cache and in-memory analysis. Reports
+  exported to a path you chose are standalone files.
+
+The scanner recognizes C, C++, Python, JavaScript, TypeScript, Java, C#, Go, Rust,
+HTML, CSS, JSON, YAML, TOML, XML, Markdown, shell, and common build and dependency
+manifests. Declaration boundaries and dependency parsing use heuristics. Import
+resolution is path-based and its coverage varies by language. The analyzer cannot
+establish a complete call graph, prove a symbol is unused, measure test coverage,
+or determine current dependency vulnerabilities. AI explanations may contain
+inferences, and citation validation confirms source IDs and locations rather than
+independently proving every claim.
+
+Scans skip generated directories, symlinks, hard-linked files, mount crossings,
+binary files, and common secret files. Nested `.gitignore` and `.titanaiignore`
+support anchored paths, directory rules, negation, and `*`, `**`, and `?` globs.
+Settings add project-specific exclusions, resource limits, and up to four
+concurrent embedding requests. The credential
+filter detects common patterns and cannot identify every secret. Exclude files
+that may contain secrets before indexing. Project content is untrusted data.
+Analyzer requests use the local loopback Ollama endpoint, and vectors are kept in
+a project-specific cache separate from general RAG. The analyzer does not run
+project code, build commands, package installs, or analysis scripts. Diff previews
+stay in the analyzer and require manual application outside it.
+
+If the scan is partial, review the configured byte limits and the reported skipped
+count. If semantic indexing is unavailable, start local Ollama and make the
+configured embedding model available. The default is `nomic-embed-text`, and the
+analyzer honors the existing `TITANAI_EMBED_MODEL` setting. For stale
+citations, scan again to refresh the source snapshot.
+
+The analyzer fixture suite runs with `ctest --test-dir build -R project_analyzer
+--output-on-failure` and includes an offscreen Qt dashboard test.
+
 ## Local Knowledge Base (RAG)
 
 TitanAI can index your own documents and ground its answers in them — fully offline,

@@ -3,6 +3,7 @@
 #include "gui/terminal_page.hpp"
 #include "gui/desktop_automation_page.hpp"
 #include "gui/performance_page.hpp"
+#include "gui/project_analyzer_page.hpp"
 #include <QStatusBar>
 #include "gui/camera_dialog.hpp"
 #include "gui/model_dialog.hpp"
@@ -218,6 +219,12 @@ QIcon MainWindow::createVectorIcon(const QString &name, int size)
         p.drawLine(QPointF(s * 0.30, s * 0.38), QPointF(s * 0.44, s * 0.50));
         p.drawLine(QPointF(s * 0.44, s * 0.50), QPointF(s * 0.30, s * 0.62));
         p.drawLine(QPointF(s * 0.52, s * 0.64), QPointF(s * 0.72, s * 0.64));
+    } else if (name == QLatin1String("project_analyzer")) {
+        p.drawRoundedRect(QRectF(m, s * .30, s - 2 * m, s * .52), 2, 2);
+        p.drawLine(QPointF(m, s * .30), QPointF(s * .23, s * .20));
+        p.drawLine(QPointF(s * .23, s * .20), QPointF(s * .47, s * .20));
+        p.drawEllipse(QPointF(s * .51, s * .51), s * .12, s * .12);
+        p.drawLine(QPointF(s * .59, s * .60), QPointF(s * .70, s * .70));
     } else if (name == QLatin1String("performance")) {
         p.drawLine(QPointF(m, s - m), QPointF(s - m, s - m));
         p.drawLine(QPointF(m, s - m), QPointF(m, m));
@@ -459,6 +466,7 @@ QWidget *MainWindow::createSidebar()
     m_navAutomation = makeNavBtn(QStringLiteral("automation"), QStringLiteral("Desktop Automation – AI Window & App Control"));
 
     m_navPerformance = makeNavBtn(QStringLiteral("performance"), QStringLiteral("System Performance"));
+    m_navProjects = makeNavBtn(QStringLiteral("project_analyzer"), QStringLiteral("AI Project Analyzer"));
     m_navHome->setChecked(true);
 
     layout->addStretch(1);
@@ -481,6 +489,7 @@ QWidget *MainWindow::createSidebar()
     connect(m_navKnowledge, &QPushButton::clicked, this, &MainWindow::onOpenKnowledgeBase);
     connect(m_navTerminal, &QPushButton::clicked, this, [this]() { navigateTo(3); });
     connect(m_navAutomation, &QPushButton::clicked, this, [this]() { navigateTo(4); });
+    connect(m_navProjects, &QPushButton::clicked, this, [this]() { navigateTo(7); });
     connect(m_navPerformance, &QPushButton::clicked, this, [this]() { navigateTo(6); });
     connect(m_navSettings, &QPushButton::clicked, this, [this]() { navigateTo(5); });
 
@@ -869,6 +878,11 @@ QWidget *MainWindow::createDevHubPage()
         ).arg(Col::Accent, Col::AccentGlow, Col::BgCard, Col::TextMuted));
         return btn;
     };
+
+    auto *projectAnalyzer = makeActionBtn(content, QStringLiteral("AI Project Analyzer"),
+        QStringLiteral("project_analyzer"), QStringLiteral("Scan and explore registered local codebases"));
+    connect(projectAnalyzer, &QPushButton::clicked, this, [this] { navigateTo(7); });
+    layout->addWidget(projectAnalyzer, 0, Qt::AlignLeft);
 
     // ── ⓪ AI Performance & Memory Profile ─────────────────
     auto *perfBox = new QGroupBox(QStringLiteral("⚡  AI Memory & Performance Profile"), content);
@@ -1739,6 +1753,7 @@ void MainWindow::navigateTo(int pageIndex)
         navBtns[i]->setChecked(i == pageIndex);
     }
     m_navPerformance->setChecked(pageIndex == 6);
+    m_navProjects->setChecked(pageIndex == 7);
 
     m_currentPage = pageIndex;
     m_pageStack->setCurrentIndex(pageIndex);
@@ -1839,6 +1854,11 @@ MainWindow::MainWindow(QWidget *parent)
                 else
                     statusBar()->showMessage(message, 8000);
             });
+    auto *projects = new ProjectAnalyzerPage(m_agent.projectAnalyzer(), m_pageStack);
+    m_pageStack->addWidget(projects);                // 7
+    projects->setModel(m_agent.currentModel(), false);
+    connect(&m_agent, &Agent::modelReady, projects, [projects](const QString &model) { projects->setModel(model, true); });
+    connect(&m_agent, &Agent::modelError, projects, [projects] { projects->setModel({}, false); });
     mainHLayout->addWidget(m_pageStack, 1);
 
     setCentralWidget(central);
@@ -2163,9 +2183,10 @@ void MainWindow::onSendClicked()
 {
     QString text = m_input->text().trimmed();
     if (!m_modelReady && (!m_pendingImage.isNull()
-        || Monitoring::PerformanceAnalyzer::intent(text) == Monitoring::Intent::None)) {
+        || (Monitoring::PerformanceAnalyzer::intent(text) == Monitoring::Intent::None
+            && !ProjectAnalysis::ProjectAnalyzer::isProjectQuestion(text)))) {
         if (!text.isEmpty() || !m_pendingImage.isNull())
-            statusBar()->showMessage(QStringLiteral("The local model is unavailable. System performance measurements are available."), 6000);
+            statusBar()->showMessage(QStringLiteral("The local model is unavailable. Local project and performance measurements are available."), 6000);
         return;
     }
     if (text.isEmpty() && m_pendingImage.isNull()) {

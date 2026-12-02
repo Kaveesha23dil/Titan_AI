@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QString>
 #include <QVector>
+#include <QPointer>
 #include <QNetworkAccessManager>
 
 class QNetworkReply;
@@ -29,7 +30,8 @@ public:
     [[nodiscard]] const QString &model() const;
     [[nodiscard]] bool isBusy() const { return m_busy; }
 
-    void requestEmbedding(const QString &text);
+    void requestEmbedding(const QString &text, QNetworkAccessManager *transport = nullptr);
+    void cancel();
 
 signals:
     void embeddingReady(const QVector<float> &embedding);
@@ -40,6 +42,8 @@ private:
     void handleReply(QNetworkReply *reply, bool usedLegacyEndpoint);
 
     QNetworkAccessManager m_networkManager;
+    QPointer<QNetworkReply> m_reply;
+    QPointer<QNetworkAccessManager> m_transport;
     QString m_model{QStringLiteral("nomic-embed-text")};
     QString m_lastText;
     bool m_busy{false};

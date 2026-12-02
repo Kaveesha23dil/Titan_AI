@@ -7,6 +7,7 @@
 #include <QImage>
 #include "llm/ollama_client.hpp"
 #include "monitoring/ai_performance_advisor.hpp"
+#include "project_analyzer/project_analyzer.hpp"
 #include "llm/ollama_manager.hpp"
 #include "tools/code_fixer.hpp"
 #include "tools/disk_cleanup.hpp"
@@ -44,6 +45,7 @@ public:
 
     void sendMessage(const QString &message);
     void explainPerformanceAlert(const QString &key, qint64 timestamp);
+    ProjectAnalysis::ProjectAnalyzer &projectAnalyzer() { return m_projectAnalyzer; }
     Monitoring::MonitoringService &monitoringService() { return m_monitoring; }
     void sendImageMessage(const QImage &image, const QString &text);
     void initializeModel(const QString &model);
@@ -206,6 +208,7 @@ private:
     static bool looksLikeErrorOutput(const QString &message);
 
     Monitoring::MonitoringService m_monitoring;
+    ProjectAnalysis::ProjectAnalyzer m_projectAnalyzer;
     Monitoring::AIPerformanceAdvisor m_performanceAdvisor;
     bool m_performanceModelReady{false};
     OllamaManager m_ollamaManager;
