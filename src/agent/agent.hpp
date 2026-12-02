@@ -6,6 +6,7 @@
 #include <QStringList>
 #include <QImage>
 #include "llm/ollama_client.hpp"
+#include "monitoring/ai_performance_advisor.hpp"
 #include "llm/ollama_manager.hpp"
 #include "tools/code_fixer.hpp"
 #include "tools/disk_cleanup.hpp"
@@ -42,6 +43,8 @@ public:
     ~Agent() override = default;
 
     void sendMessage(const QString &message);
+    void explainPerformanceAlert(const QString &key, qint64 timestamp);
+    Monitoring::MonitoringService &monitoringService() { return m_monitoring; }
     void sendImageMessage(const QImage &image, const QString &text);
     void initializeModel(const QString &model);
     void setModel(const QString &model);
@@ -202,6 +205,9 @@ private:
     static bool isInformationalFixQuery(const QString &lowerMessage);
     static bool looksLikeErrorOutput(const QString &message);
 
+    Monitoring::MonitoringService m_monitoring;
+    Monitoring::AIPerformanceAdvisor m_performanceAdvisor;
+    bool m_performanceModelReady{false};
     OllamaManager m_ollamaManager;
     OllamaClient m_ollamaClient;
     SystemInfoTool m_systemInfoTool;

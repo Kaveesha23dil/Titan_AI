@@ -34,6 +34,65 @@ vision-capable local model (the default model `gemma3:4b` supports images):
 The image is downscaled and compressed before being sent to the model, and a thumbnail
 of every analyzed image is shown in the chat.
 
+## System Performance
+
+Open **System Performance** from the sidebar to see live CPU, RAM, swap, GPU, storage,
+network and process measurements. Collection runs in the background with a default
+two-second interval and the latest 60 samples in memory. **Pause dashboard** freezes
+the display while collection and alerts continue. Use **Collect metrics** in settings
+to stop collection.
+
+- **CPU and memory** show overall and per-core CPU use, model, logical CPUs, frequency
+  when exposed, load averages, temperature, available RAM and swap. RAM usage uses
+  Linux `MemAvailable`. CPU percentages need two samples.
+- **GPU** uses DRM and driver-provided sysfs telemetry for AMD, Intel and NVIDIA.
+  AMD commonly exposes utilization and VRAM through sysfs. NVIDIA can use the optional
+  `nvidia-smi` utility. Intel i915 can report the busiest engine's utilization when
+  Linux permits access to its performance counters. Other Intel configurations may expose
+  only device identity or selected sensors. Optional `lspci` supplies PCI model names. GPU availability
+  depends on the driver and hardware. The GPU chart tracks the highest measured usage.
+- **Storage and network** show capacity for recognized local filesystems, aggregate
+  block-device activity and rates for the selected active interface. Storage avoids
+  duplicate mounts and excludes pseudo and remote filesystems. Network interface state
+  and traffic are local observations. Internet reachability is unverified.
+- **Top processes** can be sorted by CPU or resident RAM. A process can exceed 100% CPU
+  when it uses multiple logical CPUs. Resident RAM can include shared pages. Linux
+  permissions may limit which processes or owners are visible. The monitor reads
+  process names, PIDs, status and usage without reading command lines or environments.
+
+Ask chat questions such as **“How much RAM is available?”**, **“Which applications are
+using the most RAM?”**, **“Is my CPU overheating?”**, or **“Why is my laptop slow?”**.
+Factual replies use measured data directly and work when Ollama is unavailable.
+For diagnostics, the local Ollama model prioritizes evidence-backed findings. TitanAI
+renders measured values and recommendations directly. Recommendations are informational.
+CPU thermal alerts require a readable sensor with a critical limit. Missing telemetry
+appears as **Unavailable**.
+
+Open **Settings** on the performance page to configure sampling, history length,
+alert thresholds, notifications and AI analysis. CPU and RAM alerts default to over
+90% for 30 seconds, disk to over 90% on detection, and GPU to over 95% for 60 seconds.
+Alerts show the recorded and peak values, resolution, mute and dismiss controls, and an
+option to explain the selected alert in chat. Re-trigger notifications have a five-minute
+cooldown.
+
+**Save local trends and alerts** is off by default. Enabling it stores at most one
+aggregate point per minute and recent alerts using TitanAI's local Qt settings.
+The default retention is seven days and can be set from one to 30 days. **Show saved
+trends** displays these samples, and **Clear monitoring history** removes saved trends,
+alert events and the in-memory chart history. Monitoring history excludes process details.
+Performance answers are saved through the existing local chat history.
+
+Run the project's Qt Test suites after building:
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+The monitoring suite also runs directly as `./build/titanai_monitoring_tests` and
+includes an offscreen dashboard test. It can run without GPU telemetry or Ollama.
+The existing application suite includes a live inference test that requires Ollama
+with `qwen2.5-coder:3b` installed.
+
 ## Local Knowledge Base (RAG)
 
 TitanAI can index your own documents and ground its answers in them — fully offline,
@@ -376,7 +435,7 @@ sanitization/persistence, `.desktop` safety and graceful unsupported window back
 ### Prerequisites
 Ensure you have CMake, Ninja, and GCC installed on Arch Linux:
 ```bash
-sudo pacman -S cmake ninja gcc
+sudo pacman -S cmake ninja gcc qt6-base qt6-multimedia qt6-speech
 ```
 
 ### Build Instructions

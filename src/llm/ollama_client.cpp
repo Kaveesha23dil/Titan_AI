@@ -2,6 +2,7 @@
 
 #include <QNetworkRequest>
 #include <QNetworkReply>
+#include <QNetworkProxy>
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -25,6 +26,7 @@ const QString kDefaultKeepAlive = QStringLiteral("5m"); // Automatically unload 
 OllamaClient::OllamaClient(QObject *parent)
     : QObject(parent)
 {
+    m_networkManager.setProxy(QNetworkProxy::NoProxy);
 }
 
 void OllamaClient::setModel(const QString &model)
@@ -190,7 +192,7 @@ void OllamaClient::sendChatMessage(const QJsonObject &userMessageObj)
     });
 }
 
-void OllamaClient::requestCompletion(const QString &prompt)
+void OllamaClient::requestCompletion(const QString &prompt, int timeoutMs)
 {
     QString trimmedPrompt = prompt.trimmed();
     if (trimmedPrompt.isEmpty()) {
@@ -198,6 +200,8 @@ void OllamaClient::requestCompletion(const QString &prompt)
     }
 
     QNetworkRequest request(m_endpointUrl);
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
+    if (timeoutMs > 0) request.setTransferTimeout(timeoutMs);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
 
     QJsonArray messages;

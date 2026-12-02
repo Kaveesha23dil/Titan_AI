@@ -21,11 +21,20 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Find Qt6 dependencies
 find_package(Qt6 REQUIRED COMPONENTS Core Network Widgets Multimedia MultimediaWidgets TextToSpeech Test)
 
+set(TITANAI_MONITORING_SOURCES
+    src/monitoring/system_metrics_collector.cpp
+    src/monitoring/gpu_monitor.cpp
+    src/monitoring/monitoring_service.cpp
+    src/monitoring/ai_performance_advisor.cpp
+)
+
 # Add target executable
 add_executable(TitanAI
     src/main.cpp
     resources.qrc
     src/gui/main_window.cpp
+    src/gui/performance_page.cpp
+    ${TITANAI_MONITORING_SOURCES}
     src/gui/model_dialog.cpp
     src/gui/voice_settings_dialog.cpp
     src/gui/camera_dialog.cpp
@@ -118,6 +127,7 @@ endif()
 # Test runner executable
 add_executable(titanai_tests
     tests/test_all.cpp
+    ${TITANAI_MONITORING_SOURCES}
     src/agent/agent.cpp
     src/llm/ollama_client.cpp
     src/llm/ollama_manager.cpp
@@ -172,3 +182,18 @@ target_link_libraries(titanai_tests PRIVATE
     Qt6::Test
 )
 
+
+# Monitoring fixtures require neither GPU hardware nor a running Ollama server.
+add_executable(titanai_monitoring_tests
+    tests/monitoring/test_monitoring.cpp
+    src/gui/performance_page.cpp
+    ${TITANAI_MONITORING_SOURCES}
+    src/tools/system_info.cpp
+    src/llm/ollama_client.cpp
+)
+target_include_directories(titanai_monitoring_tests PRIVATE src)
+target_link_libraries(titanai_monitoring_tests PRIVATE Qt6::Core Qt6::Network Qt6::Test Qt6::Widgets)
+
+enable_testing()
+add_test(NAME titanai_tests COMMAND titanai_tests)
+add_test(NAME titanai_monitoring_tests COMMAND titanai_monitoring_tests)

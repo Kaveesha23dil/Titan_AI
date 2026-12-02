@@ -15,6 +15,9 @@ Agent::Agent(QObject *parent)
     : QObject(parent)
     , m_ollamaClient(this)
 {
+    connect(&m_performanceAdvisor, &Monitoring::AIPerformanceAdvisor::answerReady,
+            this, &Agent::responseReceived);
+    connect(&m_ollamaManager, &OllamaManager::modelError, this, [this] { m_performanceModelReady = false; });
     connect(&m_ollamaClient, &OllamaClient::responseChunkReceived, this, &Agent::responseChunkReceived);
     connect(&m_ollamaClient, &OllamaClient::responseReceived, this, &Agent::responseReceived);
     connect(&m_ollamaClient, &OllamaClient::errorOccurred, this, &Agent::errorOccurred);
@@ -101,11 +104,13 @@ Agent::Agent(QObject *parent)
 
 void Agent::initializeModel(const QString &model)
 {
+    m_performanceModelReady = false;
     m_ollamaManager.ensureModelReady(model);
 }
 
 void Agent::onModelReady(const QString &model)
 {
+    m_performanceModelReady = true;
     m_ollamaClient.setModel(model);
     m_terminalAssistant.setModel(model);
     m_automationPlanner.setModel(model);
@@ -123,6 +128,11 @@ void Agent::sendMessage(const QString &message)
     }
 
     if (handleAutomationQuery(message)) {
+        return;
+    }
+
+    if (m_performanceAdvisor.answer(message, m_monitoring, m_ollamaClient.model(),
+                                    m_performanceModelReady, Monitoring::PerformanceAnalyzer::intent(message))) {
         return;
     }
 
@@ -196,6 +206,14 @@ void Agent::sendMessage(const QString &message)
     m_ollamaClient.sendPrompt(message);
 }
 
+void Agent::explainPerformanceAlert(const QString &key, qint64 timestamp)
+{
+    const auto question = QStringLiteral("Explain the selected performance alert.");
+    m_chatHistoryManager.appendMessage(QStringLiteral("user"), question);
+    m_performanceAdvisor.answer(question, m_monitoring, m_ollamaClient.model(),
+                                m_performanceModelReady, Monitoring::Intent::Diagnose, key, timestamp);
+}
+
 void Agent::performInstall(const QStringList &packages)
 {
     m_packageManager.install(packages);
@@ -261,7 +279,7 @@ void Agent::switchModel(const QString &model)
     // Ask the OllamaManager to verify the model is installed and warm it up in
     // RAM. This re-runs the ready-check and, on success, emits modelReady() which
     // (re-)sets the client model and warms it up.
-    m_ollamaManager.ensureModelReady(model);
+    initializeModel(model);
 }
 
 void Agent::refreshModels()

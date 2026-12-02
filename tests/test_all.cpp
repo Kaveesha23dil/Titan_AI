@@ -217,6 +217,31 @@ class TitanAiTestSuite : public QObject {
     Q_OBJECT
 
 private slots:
+    void testPerformanceChatUsesLiveMeasurements() {
+        Agent agent;
+        const auto original = agent.monitoringService().configuration();
+        auto config = original;
+        config.enabled = true;
+        config.ai = false;
+        config.persist = false;
+        config.notifications = false;
+        agent.monitoringService().setConfiguration(config);
+        QTRY_VERIFY_WITH_TIMEOUT(agent.monitoringService().latest().has_value(), 5000);
+        const auto available = agent.monitoringService().latest()->memory.available;
+        QVERIFY(available.has_value());
+        QSignalSpy response(&agent, &Agent::responseReceived);
+        QSignalSpy terminal(&agent, &Agent::terminalProposalReady);
+        agent.sendMessage("How much RAM is available?");
+        QCOMPARE(response.size(), 1);
+        QVERIFY(response.first().first().toString().contains("Available RAM · " + Monitoring::formatBytes(available)));
+        response.clear();
+        agent.sendMessage("Show my CPU usage.");
+        QCOMPARE(response.size(), 1);
+        QVERIFY(response.first().first().toString().contains("CPU usage"));
+        QVERIFY(terminal.isEmpty());
+        agent.monitoringService().setConfiguration(original);
+    }
+
     void testSystemInfo() {
         SystemInfoTool tool;
         SystemInfo info = tool.getSystemInfo();

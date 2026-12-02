@@ -2,6 +2,8 @@
 
 #include "gui/terminal_page.hpp"
 #include "gui/desktop_automation_page.hpp"
+#include "gui/performance_page.hpp"
+#include <QStatusBar>
 #include "gui/camera_dialog.hpp"
 #include "gui/model_dialog.hpp"
 #include "gui/voice_settings_dialog.hpp"
@@ -216,6 +218,12 @@ QIcon MainWindow::createVectorIcon(const QString &name, int size)
         p.drawLine(QPointF(s * 0.30, s * 0.38), QPointF(s * 0.44, s * 0.50));
         p.drawLine(QPointF(s * 0.44, s * 0.50), QPointF(s * 0.30, s * 0.62));
         p.drawLine(QPointF(s * 0.52, s * 0.64), QPointF(s * 0.72, s * 0.64));
+    } else if (name == QLatin1String("performance")) {
+        p.drawLine(QPointF(m, s - m), QPointF(s - m, s - m));
+        p.drawLine(QPointF(m, s - m), QPointF(m, m));
+        p.drawLine(QPointF(s * .27, s * .65), QPointF(s * .44, s * .42));
+        p.drawLine(QPointF(s * .44, s * .42), QPointF(s * .60, s * .57));
+        p.drawLine(QPointF(s * .60, s * .57), QPointF(s * .79, s * .26));
     } else if (name == QLatin1String("automation")) {
         // Window layout: two tiled panes and a control bar
         QRectF frame(m, m, s - 2 * m, s - 2 * m);
@@ -450,6 +458,7 @@ QWidget *MainWindow::createSidebar()
     m_navTerminal = makeNavBtn(QStringLiteral("terminal"), QStringLiteral("AI Terminal – Natural Language Linux Commands"));
     m_navAutomation = makeNavBtn(QStringLiteral("automation"), QStringLiteral("Desktop Automation – AI Window & App Control"));
 
+    m_navPerformance = makeNavBtn(QStringLiteral("performance"), QStringLiteral("System Performance"));
     m_navHome->setChecked(true);
 
     layout->addStretch(1);
@@ -472,6 +481,7 @@ QWidget *MainWindow::createSidebar()
     connect(m_navKnowledge, &QPushButton::clicked, this, &MainWindow::onOpenKnowledgeBase);
     connect(m_navTerminal, &QPushButton::clicked, this, [this]() { navigateTo(3); });
     connect(m_navAutomation, &QPushButton::clicked, this, [this]() { navigateTo(4); });
+    connect(m_navPerformance, &QPushButton::clicked, this, [this]() { navigateTo(6); });
     connect(m_navSettings, &QPushButton::clicked, this, [this]() { navigateTo(5); });
 
     return sidebar;
@@ -1728,6 +1738,7 @@ void MainWindow::navigateTo(int pageIndex)
         const QSignalBlocker blocker(navBtns[i]);
         navBtns[i]->setChecked(i == pageIndex);
     }
+    m_navPerformance->setChecked(pageIndex == 6);
 
     m_currentPage = pageIndex;
     m_pageStack->setCurrentIndex(pageIndex);
@@ -1740,7 +1751,7 @@ void MainWindow::navigateTo(int pageIndex)
     }
     // Dev hub page doesn't use the input card
 
-    if (pageIndex == 1 && m_modelReady) {
+    if (pageIndex == 1 && m_input->isEnabled()) {
         m_input->setFocus();
     }
 }
@@ -1800,6 +1811,34 @@ MainWindow::MainWindow(QWidget *parent)
                                                  this);
     m_pageStack->addWidget(m_automationPage);       // 4
     m_pageStack->addWidget(createSettingsPage());   // 5
+    auto *performance = new PerformancePage(m_agent.monitoringService(), m_pageStack);
+    m_pageStack->addWidget(performance);            // 6
+    auto beginPerformanceChat = [this](const QString &question) {
+        if (!m_sendButton->isEnabled()) {
+            statusBar()->showMessage(QStringLiteral("A chat request is already in progress."), 5000);
+            return false;
+        }
+        navigateTo(1);
+        appendMessage(QStringLiteral("You"), question, Col::AccentCyan);
+        setInputEnabled(false);
+        return true;
+    };
+    connect(performance, &PerformancePage::explanationRequested, this,
+            [this, beginPerformanceChat](const QString &question) {
+                if (beginPerformanceChat(question)) m_agent.sendMessage(question);
+            });
+    connect(performance, &PerformancePage::alertExplanationRequested, this,
+            [this, beginPerformanceChat](const QString &key, qint64 timestamp) {
+                if (beginPerformanceChat(QStringLiteral("Explain the selected performance alert.")))
+                    m_agent.explainPerformanceAlert(key, timestamp);
+            });
+    connect(&m_agent.monitoringService(), &Monitoring::MonitoringService::alertRaised,
+            this, [this](const QString &message) {
+                if (m_trayIcon && QSystemTrayIcon::supportsMessages())
+                    m_trayIcon->showMessage(QStringLiteral("System Performance"), message);
+                else
+                    statusBar()->showMessage(message, 8000);
+            });
     mainHLayout->addWidget(m_pageStack, 1);
 
     setCentralWidget(central);
@@ -2110,10 +2149,10 @@ MainWindow::MainWindow(QWidget *parent)
     // Welcome message in chat
     appendMessage(QStringLiteral("TitanAI"),
                   QStringLiteral("Welcome! Loading the local AI model. You can start chatting once "
-                                 "it is ready."),
+                                 "it is ready. You can already ask about system performance."),
                   Col::AccentGlow);
 
-    setInputEnabled(false);
+    setInputEnabled(true);
     m_agent.initializeModel(Agent::kDefaultModel);
 }
 
@@ -2122,11 +2161,13 @@ MainWindow::MainWindow(QWidget *parent)
 // ─────────────────────────────────────────────────────────────
 void MainWindow::onSendClicked()
 {
-    if (!m_modelReady) {
+    QString text = m_input->text().trimmed();
+    if (!m_modelReady && (!m_pendingImage.isNull()
+        || Monitoring::PerformanceAnalyzer::intent(text) == Monitoring::Intent::None)) {
+        if (!text.isEmpty() || !m_pendingImage.isNull())
+            statusBar()->showMessage(QStringLiteral("The local model is unavailable. System performance measurements are available."), 6000);
         return;
     }
-
-    QString text = m_input->text().trimmed();
     if (text.isEmpty() && m_pendingImage.isNull()) {
         return;
     }
@@ -2189,7 +2230,7 @@ void MainWindow::onModelError(const QString &error)
     m_modelReady = false;
     m_statusLabel->setText(QStringLiteral("✕ Model unavailable"));
     appendMessage(QStringLiteral("Error"), error, Col::Danger);
-    setInputEnabled(false);
+    setInputEnabled(true);
 }
 
 void MainWindow::onResponseChunk(const QString &chunk)
@@ -2569,7 +2610,7 @@ void MainWindow::setInputEnabled(bool enabled)
     m_input->setEnabled(enabled);
     m_sendButton->setEnabled(enabled);
     if (m_buildFixButton) {
-        m_buildFixButton->setEnabled(enabled);
+        m_buildFixButton->setEnabled(enabled && m_modelReady);
     }
     if (enabled) {
         m_input->setFocus();
