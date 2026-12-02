@@ -368,6 +368,59 @@ private slots:
         QVERIFY(answer->text.contains("insufficient"));
     }
 
+    void searchFollowsResolvedRelationships()
+    {
+        QTemporaryDir project;
+        write(project.filePath("src/router.cpp"), "#include \"dispatch.hpp\"\nint routeRequest() { return 0; }\n");
+        write(project.filePath("src/dispatch.hpp"), "struct Dispatch {};\n");
+        const auto inventory = scan(project.path());
+        const auto matches = search(inventory, "Explain routeRequest.", {});
+        QVERIFY(!matches.isEmpty());
+        QVERIFY(std::any_of(matches.begin(), matches.end(), [&](int index) {
+            return inventory.chunks[index].path == "src/dispatch.hpp";
+        }));
+    }
+
+    void reportSummarizesModulesAndResolvedDependencies()
+    {
+        QTemporaryDir project;
+        write(project.filePath("app/main.cpp"), "#include \"../lib/core.hpp\"\nint main() { return 0; }\n");
+        write(project.filePath("lib/core.hpp"), "struct Core {};\n");
+        const auto inventory = scan(project.path());
+        const auto modules = ProjectAnalyzer::report(inventory).value("moduleSummaries").toArray();
+        QCOMPARE(modules.size(), 2);
+        const auto app = modules.first().toObject();
+        QCOMPARE(app.value("path").toString(), "app");
+        QCOMPARE(app.value("lines").toInt(), 2);
+        QCOMPARE(app.value("resolvedModuleDependencies").toArray(), QJsonArray{"lib"});
+        QVERIFY(ProjectAnalyzer::markdown(inventory).contains("lib · Text files 1"));
+    }
+
+    void evidenceIncludesCursorNearEndOfLongChunk()
+    {
+        QTemporaryDir project;
+        QByteArray code("def inspect():\n");
+        for (int i = 0; i < 20; ++i)
+            code += "    value = value + 1  # keep the declaration region long\n";
+        code += "    return cursor_marker\n";
+        write(project.filePath("app.py"), code);
+        MockOllama network;
+        ProjectAnalyzer analyzer(nullptr, &network);
+        std::optional<Answer> answer;
+        connect(&analyzer, &ProjectAnalyzer::answerReady, this, [&](const Answer &value, bool) { answer = value; });
+        QVERIFY(analyzer.registerProject(project.path()).isEmpty());
+        QTRY_VERIFY(analyzer.inventory());
+        analyzer.ask("Explain the code at the cursor", "app.py", 22, "mock-model", true, false);
+        QTRY_VERIFY(answer);
+        QVERIFY(network.prompt.contains("return cursor_marker"));
+        QVERIFY(!answer->sources.isEmpty());
+        const auto &source = answer->sources.first();
+        QVERIFY(source.first <= 22);
+        QCOMPARE(source.last, 22);
+        QCOMPARE(source.text.count('\n'), source.last - source.first);
+        QVERIFY(source.text.size() <= 680);
+    }
+
     void mockOllamaIndexQuestionAndRecovery()
     {
         QTemporaryDir project;

@@ -102,7 +102,8 @@ removes its registration and local vectors while leaving its source files in pla
 
 - **Scan** reads the registered project and prepares exact search. **Reindex** uses
   the existing local Ollama embedding client to embed new and changed chunks. It
-  reuses cached vectors for unchanged chunks and prunes vectors for removed source.
+  prioritizes entry points, small root manifests, and module coverage, reuses cached
+  vectors for unchanged chunks, and prunes vectors for removed source.
   Use **Settings → Rebuild semantic index** to regenerate the vectors. Exact search
   and the inventory remain available when Ollama or its embedding model is offline.
 - **Overview** shows observed file and directory counts, language, framework

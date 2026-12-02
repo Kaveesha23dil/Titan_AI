@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMap>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -75,6 +76,39 @@ void writeVectors(const QString &path, const QString &model, const Vectors &vect
 QString sourceLabel(const Chunk &source)
 {
     return QStringLiteral("%1:%2–%3").arg(source.path).arg(source.first).arg(source.last);
+}
+
+QJsonArray moduleSummaries(const Inventory &inventory)
+{
+    struct Counts {
+        int files{}, lines{}, tests{};
+        QSet<QString> dependencies;
+    };
+    auto module = [](const QString &path) {
+        return path.contains('/') ? path.section('/', 0, 0) : QString{};
+    };
+    QMap<QString, Counts> counts;
+    for (const auto &file : inventory.files) {
+        auto &group = counts[module(file.path)];
+        ++group.files;
+        group.lines += file.lines;
+        group.tests += file.test;
+    }
+    for (const auto &edge : inventory.relationships) {
+        if (!edge.resolved || edge.inferred) continue;
+        const auto from = module(edge.from), to = module(edge.target);
+        if (from != to && counts.contains(from) && counts.contains(to))
+            counts[from].dependencies.insert(to.isEmpty() ? QStringLiteral(".") : to);
+    }
+    QJsonArray result;
+    for (auto it = counts.cbegin(); it != counts.cend(); ++it) {
+        auto dependencies = it->dependencies.values();
+        dependencies.sort();
+        result.append(QJsonObject{{"path", it.key().isEmpty() ? QStringLiteral(".") : it.key()},
+            {"textFiles", it->files}, {"lines", it->lines}, {"testFiles", it->tests},
+            {"resolvedModuleDependencies", QJsonArray::fromStringList(dependencies)}});
+    }
+    return result;
 }
 
 QString summary(const Inventory &inventory)
@@ -296,7 +330,26 @@ void ProjectAnalyzer::beginIndex()
     m_completed = 0;
     m_inFlight.fill(-1);
     QSet<QByteArray> queued;
-    for (int i = 0; i < m_inventory->chunks.size() && m_vectors.size() + m_pending.size() < maxVectors; ++i) {
+    QSet<QString> landmarks;
+    for (const auto &file : m_inventory->files) {
+        if (file.entry || file.path.compare("README.md", Qt::CaseInsensitive) == 0
+            || (file.config && !file.path.contains('/') && file.lines <= 300))
+            landmarks.insert(file.path);
+    }
+    QSet<QString> representedModules;
+    QList<int> firstPass, remainder;
+    for (int i = 0; i < m_inventory->chunks.size(); ++i) {
+        const auto &chunk = m_inventory->chunks[i];
+        const auto module = chunk.path.contains('/') ? chunk.path.section('/', 0, 0) : QString{};
+        if ((landmarks.contains(chunk.path) && chunk.first <= 40) || !representedModules.contains(module))
+            firstPass.append(i);
+        else
+            remainder.append(i);
+        representedModules.insert(module);
+    }
+    firstPass.append(remainder);
+    for (int i : firstPass) {
+        if (m_vectors.size() + m_pending.size() >= maxVectors) break;
         const auto &hash = m_inventory->chunks[i].hash;
         if (m_vectors.contains(hash) || queued.contains(hash)) continue;
         queued.insert(hash);
@@ -432,10 +485,21 @@ void ProjectAnalyzer::retrieve(const QVector<float> &query)
                 sources.append(chunk);
         }
         for (auto &source : sources) {
-            if (source.text.size() <= 680) continue;
-            const auto nextLine = source.text.lastIndexOf('\n', 680);
-            source.text.truncate(nextLine > 0 ? nextLine : 680);
-            source.last = source.first + source.text.count('\n');
+            constexpr qsizetype excerptLimit = 680;
+            if (source.text.size() <= excerptLimit) continue;
+            auto lines = source.text.split('\n');
+            const int focus = source.path == selected && line >= source.first && line <= source.last
+                ? std::min<int>(line - source.first, lines.size() - 1) : 0;
+            int first = focus;
+            int last = focus;
+            qsizetype chars = lines[focus].size();
+            while (first > 0 && chars + lines[first - 1].size() + 1 <= excerptLimit / 3)
+                chars += lines[--first].size() + 1;
+            while (last + 1 < lines.size() && chars + lines[last + 1].size() + 1 <= excerptLimit)
+                chars += lines[++last].size() + 1;
+            source.text = lines.mid(first, last - first + 1).join('\n').left(excerptLimit);
+            source.last = source.first + last;
+            source.first += first;
         }
         QMetaObject::invokeMethod(this, [this, generation, inventory, sources = std::move(sources)] {
             if (!m_answering || generation != m_answerGeneration) return;
@@ -530,7 +594,8 @@ QJsonObject ProjectAnalyzer::report(const Inventory &inventory)
         {"approximateCommentLines", comments}, {"documentationFiles", docs}, {"testFiles", tests},
         {"configurationFiles", configs}, {"primaryLanguage", inventory.primaryLanguage},
         {"frameworks", QJsonArray::fromStringList(inventory.frameworks)},
-        {"modules", QJsonArray::fromStringList(inventory.modules)}, {"relationships", relationships},
+        {"modules", QJsonArray::fromStringList(inventory.modules)}, {"moduleSummaries", moduleSummaries(inventory)},
+        {"relationships", relationships},
         {"dependencies", deps}, {"findings", findings}};
 }
 
@@ -538,7 +603,12 @@ QString ProjectAnalyzer::markdown(const Inventory &inventory)
 {
     QString result = "# Project analysis · " + QFileInfo(inventory.root).fileName() + "\n\n"
         + summary(inventory) + "\n\n## Modules\n\n";
-    for (const auto &module : inventory.modules) result += "- " + module + '\n';
+    for (const auto &value : moduleSummaries(inventory)) {
+        const auto module = value.toObject();
+        result += QStringLiteral("- %1 · Text files %2 · Lines %3 · Test files %4\n")
+            .arg(module.value("path").toString()).arg(module.value("textFiles").toInt())
+            .arg(module.value("lines").toInt()).arg(module.value("testFiles").toInt());
+    }
     result += "\n## Entry point candidates\n\n";
     for (const auto &file : inventory.files) if (file.entry) result += "- " + file.path + '\n';
     result += "\n## Architecture relationships\n\n";
