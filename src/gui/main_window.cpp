@@ -4,6 +4,7 @@
 #include "gui/desktop_automation_page.hpp"
 #include "gui/performance_page.hpp"
 #include "gui/project_analyzer_page.hpp"
+#include "gui/git_assistant_page.hpp"
 #include <QStatusBar>
 #include "gui/camera_dialog.hpp"
 #include "gui/model_dialog.hpp"
@@ -225,6 +226,11 @@ QIcon MainWindow::createVectorIcon(const QString &name, int size)
         p.drawLine(QPointF(s * .23, s * .20), QPointF(s * .47, s * .20));
         p.drawEllipse(QPointF(s * .51, s * .51), s * .12, s * .12);
         p.drawLine(QPointF(s * .59, s * .60), QPointF(s * .70, s * .70));
+    } else if (name == QLatin1String("git_assistant")) {
+        p.drawLine(QPointF(s * .30, s * .28), QPointF(s * .30, s * .73));
+        p.drawLine(QPointF(s * .30, s * .60), QPointF(s * .70, s * .36));
+        for (const auto &point : {QPointF(s * .30, s * .22), QPointF(s * .30, s * .79), QPointF(s * .73, s * .31)})
+            p.drawEllipse(point, s * .07, s * .07);
     } else if (name == QLatin1String("performance")) {
         p.drawLine(QPointF(m, s - m), QPointF(s - m, s - m));
         p.drawLine(QPointF(m, s - m), QPointF(m, m));
@@ -467,6 +473,7 @@ QWidget *MainWindow::createSidebar()
 
     m_navPerformance = makeNavBtn(QStringLiteral("performance"), QStringLiteral("System Performance"));
     m_navProjects = makeNavBtn(QStringLiteral("project_analyzer"), QStringLiteral("AI Project Analyzer"));
+    m_navGit = makeNavBtn(QStringLiteral("git_assistant"), QStringLiteral("AI Git Assistant"));
     m_navHome->setChecked(true);
 
     layout->addStretch(1);
@@ -489,6 +496,7 @@ QWidget *MainWindow::createSidebar()
     connect(m_navKnowledge, &QPushButton::clicked, this, &MainWindow::onOpenKnowledgeBase);
     connect(m_navTerminal, &QPushButton::clicked, this, [this]() { navigateTo(3); });
     connect(m_navAutomation, &QPushButton::clicked, this, [this]() { navigateTo(4); });
+    connect(m_navGit, &QPushButton::clicked, this, [this] { navigateTo(8); });
     connect(m_navProjects, &QPushButton::clicked, this, [this]() { navigateTo(7); });
     connect(m_navPerformance, &QPushButton::clicked, this, [this]() { navigateTo(6); });
     connect(m_navSettings, &QPushButton::clicked, this, [this]() { navigateTo(5); });
@@ -883,6 +891,10 @@ QWidget *MainWindow::createDevHubPage()
         QStringLiteral("project_analyzer"), QStringLiteral("Scan and explore registered local codebases"));
     connect(projectAnalyzer, &QPushButton::clicked, this, [this] { navigateTo(7); });
     layout->addWidget(projectAnalyzer, 0, Qt::AlignLeft);
+    auto *gitAssistant = makeActionBtn(content, QStringLiteral("AI Git Assistant"),
+        QStringLiteral("git_assistant"), QStringLiteral("Inspect and manage local Git repositories"));
+    connect(gitAssistant, &QPushButton::clicked, this, [this] { navigateTo(8); });
+    layout->addWidget(gitAssistant, 0, Qt::AlignLeft);
 
     // ── ⓪ AI Performance & Memory Profile ─────────────────
     auto *perfBox = new QGroupBox(QStringLiteral("⚡  AI Memory & Performance Profile"), content);
@@ -1754,6 +1766,9 @@ void MainWindow::navigateTo(int pageIndex)
     }
     m_navPerformance->setChecked(pageIndex == 6);
     m_navProjects->setChecked(pageIndex == 7);
+    m_navGit->setChecked(pageIndex == 8);
+    if (pageIndex == 8 && !m_agent.gitAssistant().root().isEmpty() && !m_agent.gitAssistant().busy())
+        m_agent.gitAssistant().refresh();
 
     m_currentPage = pageIndex;
     m_pageStack->setCurrentIndex(pageIndex);
@@ -1859,6 +1874,13 @@ MainWindow::MainWindow(QWidget *parent)
     projects->setModel(m_agent.currentModel(), false);
     connect(&m_agent, &Agent::modelReady, projects, [projects](const QString &model) { projects->setModel(model, true); });
     connect(&m_agent, &Agent::modelError, projects, [projects] { projects->setModel({}, false); });
+    auto *gitPage = new GitAssistantPage(m_agent.gitAssistant(), m_pageStack);
+    m_pageStack->addWidget(gitPage);                 // 8
+    connect(&m_agent.gitAssistant(), &GitAssistant::Assistant::operationWorkspaceRequested,
+            this, [this] { navigateTo(8); });
+    gitPage->setModel(m_agent.currentModel(), false);
+    connect(&m_agent, &Agent::modelReady, gitPage, [gitPage](const QString &model) { gitPage->setModel(model, true); });
+    connect(&m_agent, &Agent::modelError, gitPage, [gitPage] { gitPage->setModel({}, false); });
     mainHLayout->addWidget(m_pageStack, 1);
 
     setCentralWidget(central);

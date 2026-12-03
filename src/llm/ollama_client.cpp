@@ -192,11 +192,12 @@ void OllamaClient::sendChatMessage(const QJsonObject &userMessageObj)
     });
 }
 
-void OllamaClient::requestCompletion(const QString &prompt, int timeoutMs, QNetworkAccessManager *transport, bool structuredJson)
+QNetworkReply *OllamaClient::requestCompletion(const QString &prompt, int timeoutMs, QNetworkAccessManager *transport,
+                                               bool structuredJson, Completion completion)
 {
     QString trimmedPrompt = prompt.trimmed();
     if (trimmedPrompt.isEmpty()) {
-        return;
+        return nullptr;
     }
 
     QNetworkRequest request(m_endpointUrl);
@@ -226,12 +227,13 @@ void OllamaClient::requestCompletion(const QString &prompt, int timeoutMs, QNetw
     QNetworkReply *reply = (transport ? transport : &m_networkManager)->post(
         request, QJsonDocument(payloadObj).toJson(QJsonDocument::Compact));
 
-    m_completion = reply;
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+    if (!completion) m_completion = reply;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, completion = std::move(completion)]() {
         if (m_completion == reply) m_completion = nullptr;
-        handleCompletionReply(reply);
+        handleCompletionReply(reply, completion);
         reply->deleteLater();
     });
+    return reply;
 }
 
 void OllamaClient::cancelCompletion()
@@ -288,8 +290,12 @@ void OllamaClient::requestImageCompletion(const QString &prompt,
     });
 }
 
-void OllamaClient::handleCompletionReply(QNetworkReply *reply)
+void OllamaClient::handleCompletionReply(QNetworkReply *reply, const Completion &completion)
 {
+    const auto reportError = [&](const QString &error) {
+        if (completion) completion({}, error);
+        else emit completionError(error);
+    };
     int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     QByteArray responseData = reply->readAll();
 
@@ -328,14 +334,14 @@ void OllamaClient::handleCompletionReply(QNetworkReply *reply)
             }
         }
 
-        emit completionError(errorDetails);
+        reportError(errorDetails);
         return;
     }
 
     QJsonParseError parseError;
     QJsonDocument doc = QJsonDocument::fromJson(responseData, &parseError);
     if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-        emit completionError(QStringLiteral("Invalid response from Ollama: %1").arg(parseError.errorString()));
+        reportError(QStringLiteral("Invalid response from Ollama: %1").arg(parseError.errorString()));
         return;
     }
 
@@ -349,11 +355,12 @@ void OllamaClient::handleCompletionReply(QNetworkReply *reply)
     }
 
     if (content.trimmed().isEmpty()) {
-        emit completionError(QStringLiteral("The model returned an empty response."));
+        reportError(QStringLiteral("The model returned an empty response."));
         return;
     }
 
-    emit completionReceived(content);
+    if (completion) completion(content, {});
+    else emit completionReceived(content);
 }
 
 void OllamaClient::processStreamData(QNetworkReply *reply, StreamState &state)

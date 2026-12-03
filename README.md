@@ -154,6 +154,21 @@ citations, scan again to refresh the source snapshot.
 The analyzer fixture suite runs with `ctest --test-dir build -R project_analyzer
 --output-on-failure` and includes an offscreen Qt dashboard test.
 
+## AI Git Assistant
+
+Open **AI Git Assistant** from the sidebar or **Developer Hub**. Select a standard local Git checkout to register it, then use the repository selector to switch between recent checkouts. **Remove** unregisters the selected checkout from TitanAI.
+
+- **Changes** shows the current branch, commit, tracking counts, and file states. Inspect a staged or unstaged patch, select part of it for explanation, or select specific files to stage.
+- **Commit** generates an editable message from staged changes. Choose Conventional Commits, Short, Detailed, or enter a format preference. Preview the message and staged patch before approving a local commit.
+- **Review** displays AI findings backed by added lines in the patch. Filter by severity, category, or file and select a finding to read its evidence and suggestion.
+- **Branches** creates, switches, renames, or deletes merged local branches after confirmation. Compare local or remote-tracking refs, inspect unique commits and changed paths, or draft a PR description. Anonymous HTTPS remotes support approved fetch, fast-forward pull, and non-force push.
+- **Conflicts** shows base, current, incoming, and working-tree content. Use Ollama to explain a conflict or propose a full-file resolution. Edit and preview the proposal before saving it with a backup.
+- **History** shows 30 commits per page with branch and file inspection. Filter the current page by author, date, or message. AI history summaries use commit subjects and IDs without author names.
+
+Ask in the Git page or main chat with requests such as `Explain my current changes`, `Review my staged changes`, `Review my current changes and prepare a commit`, and `Compare my current branch with main`.
+
+Git inspection works without Ollama. If analysis is unavailable, check that the selected local model is ready and try a smaller text diff. For commit identity errors, configure `user.name` and `user.email` locally in the selected repository. Sensitive paths and recognizable credentials are excluded from model evidence. Hooks, external filters, and unsupported repository settings are blocked. Linked worktrees and authenticated remote operations are unsupported. See the [Git Assistant development guide](docs/git-assistant.md) for the execution policy and test commands.
+
 ## Local Knowledge Base (RAG)
 
 TitanAI can index your own documents and ground its answers in them — fully offline,
