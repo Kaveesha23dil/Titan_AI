@@ -34,6 +34,11 @@ set(TITANAI_PROJECT_ANALYZER_SOURCES
     src/project_analyzer/project_analyzer.cpp
 )
 
+set(TITANAI_GIT_ASSISTANT_SOURCES
+    src/git_assistant/git_repository.cpp
+    src/git_assistant/git_assistant.cpp
+)
+
 # Add target executable
 add_executable(TitanAI
     src/main.cpp
@@ -41,6 +46,8 @@ add_executable(TitanAI
     src/gui/main_window.cpp
     src/gui/performance_page.cpp
     src/gui/project_analyzer_page.cpp
+    src/gui/git_assistant_page.cpp
+    ${TITANAI_GIT_ASSISTANT_SOURCES}
     ${TITANAI_PROJECT_ANALYZER_SOURCES}
     ${TITANAI_MONITORING_SOURCES}
     src/gui/model_dialog.cpp
@@ -135,6 +142,7 @@ endif()
 # Test runner executable
 add_executable(titanai_tests
     tests/test_all.cpp
+    ${TITANAI_GIT_ASSISTANT_SOURCES}
     ${TITANAI_PROJECT_ANALYZER_SOURCES}
     ${TITANAI_MONITORING_SOURCES}
     src/agent/agent.cpp
@@ -221,3 +229,13 @@ target_include_directories(titanai_project_analyzer_tests PRIVATE src)
 target_link_libraries(titanai_project_analyzer_tests PRIVATE Qt6::Core Qt6::Network Qt6::Widgets Qt6::Test)
 target_compile_options(titanai_project_analyzer_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME titanai_project_analyzer_tests COMMAND titanai_project_analyzer_tests)
+
+add_executable(titanai_git_assistant_tests
+    tests/git_assistant/test_git_assistant.cpp
+    ${TITANAI_GIT_ASSISTANT_SOURCES}
+    src/llm/ollama_client.cpp
+)
+target_include_directories(titanai_git_assistant_tests PRIVATE src)
+target_link_libraries(titanai_git_assistant_tests PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+target_compile_options(titanai_git_assistant_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME titanai_git_assistant_tests COMMAND titanai_git_assistant_tests)

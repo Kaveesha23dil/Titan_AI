@@ -14,7 +14,12 @@
 Agent::Agent(QObject *parent)
     : QObject(parent)
     , m_ollamaClient(this)
+    , m_gitAssistant(m_ollamaClient)
 {
+    connect(&m_gitAssistant, &GitAssistant::Assistant::answer, this,
+            [this](const QString &answer, bool central) {
+                if (central) emit responseReceived(answer);
+            });
     connect(&m_projectAnalyzer, &ProjectAnalysis::ProjectAnalyzer::answerReady, this,
             [this](const ProjectAnalysis::Answer &answer, bool central) {
                 if (central) emit responseReceived(answer.plainText());
@@ -128,6 +133,16 @@ void Agent::sendMessage(const QString &message)
     m_chatHistoryManager.appendMessage(QStringLiteral("user"), message);
 
     if (handleChatHistoryQuery(message)) {
+        return;
+    }
+
+    if (GitAssistant::Assistant::recognizes(message)) {
+        if (m_gitAssistant.root().isEmpty() && !m_gitAssistant.busy()) {
+            const auto *project = m_projectAnalyzer.activeProject();
+            const auto root = GitAssistant::Repository::discover(project ? project->root : m_projectDirectory);
+            if (!root.isEmpty()) m_gitAssistant.select(root, false);
+        }
+        m_gitAssistant.askQuestion(message, currentModel(), m_performanceModelReady, true);
         return;
     }
 
