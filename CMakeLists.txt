@@ -47,6 +47,9 @@ add_executable(TitanAI
     src/gui/performance_page.cpp
     src/gui/project_analyzer_page.cpp
     src/gui/git_assistant_page.cpp
+    src/gui/workflow_page.cpp
+    src/workflow/workflow_engine.cpp
+    src/workflow/workflow_service.cpp
     ${TITANAI_GIT_ASSISTANT_SOURCES}
     ${TITANAI_PROJECT_ANALYZER_SOURCES}
     ${TITANAI_MONITORING_SOURCES}
@@ -239,3 +242,25 @@ target_include_directories(titanai_git_assistant_tests PRIVATE src)
 target_link_libraries(titanai_git_assistant_tests PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 target_compile_options(titanai_git_assistant_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME titanai_git_assistant_tests COMMAND titanai_git_assistant_tests)
+
+add_executable(titanai_workflow_tests
+    tests/workflow/test_workflow.cpp
+    src/workflow/workflow_engine.cpp
+    src/workflow/workflow_service.cpp
+    src/automation/application_launcher.cpp
+    src/terminal/command_safety_validator.cpp
+    src/terminal/terminal_types.cpp
+    src/terminal/terminal_executor.cpp
+    src/tools/file_organizer.cpp
+    ${TITANAI_GIT_ASSISTANT_SOURCES}
+    ${TITANAI_PROJECT_ANALYZER_SOURCES}
+    src/llm/ollama_client.cpp
+    src/rag/embedding_client.cpp
+    src/rag/rag_manager.cpp
+    src/rag/text_chunker.cpp
+    src/rag/text_extractor.cpp
+)
+target_include_directories(titanai_workflow_tests PRIVATE src)
+target_link_libraries(titanai_workflow_tests PRIVATE Qt6::Core Qt6::Network Qt6::Test)
+target_compile_options(titanai_workflow_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME titanai_workflow_tests COMMAND titanai_workflow_tests)

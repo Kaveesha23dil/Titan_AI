@@ -119,6 +119,7 @@ public:
 
 signals:
     void responseChunkReceived(const QString &chunk);
+    void workflowRequested(const QString &request);
     void responseReceived(const QString &response);
     void errorOccurred(const QString &error);
     void modelStatusChanged(OllamaManager::Status status, const QString &message);

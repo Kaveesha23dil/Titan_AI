@@ -533,3 +533,7 @@ After building, execute the binary:
 
 ## License
 This project is licensed under the [MIT License](LICENSE).
+
+### AI Workflow Automation
+
+Open **AI Workflow Automation** in the sidebar to build workflows from a natural-language request or a visual action canvas. Combine approved folder backups, Git status, project reports, performance metrics, desktop app launches, and local notifications. Review the workflow before running it or arming an in-session schedule. See the [Workflow Automation guide](docs/workflow-automation.md) for actions, conditions, schedules, imports, and approval behavior.

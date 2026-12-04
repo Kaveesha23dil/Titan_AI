@@ -1,3 +1,4 @@
+#include "workflow_page.hpp"
 #include "gui/main_window.hpp"
 
 #include "gui/terminal_page.hpp"
@@ -474,6 +475,7 @@ QWidget *MainWindow::createSidebar()
     m_navPerformance = makeNavBtn(QStringLiteral("performance"), QStringLiteral("System Performance"));
     m_navProjects = makeNavBtn(QStringLiteral("project_analyzer"), QStringLiteral("AI Project Analyzer"));
     m_navGit = makeNavBtn(QStringLiteral("git_assistant"), QStringLiteral("AI Git Assistant"));
+    m_navWorkflows = makeNavBtn(QStringLiteral("automation"), QStringLiteral("AI Workflow Automation"));
     m_navHome->setChecked(true);
 
     layout->addStretch(1);
@@ -497,6 +499,7 @@ QWidget *MainWindow::createSidebar()
     connect(m_navTerminal, &QPushButton::clicked, this, [this]() { navigateTo(3); });
     connect(m_navAutomation, &QPushButton::clicked, this, [this]() { navigateTo(4); });
     connect(m_navGit, &QPushButton::clicked, this, [this] { navigateTo(8); });
+    connect(m_navWorkflows, &QPushButton::clicked, this, [this] { navigateTo(9); });
     connect(m_navProjects, &QPushButton::clicked, this, [this]() { navigateTo(7); });
     connect(m_navPerformance, &QPushButton::clicked, this, [this]() { navigateTo(6); });
     connect(m_navSettings, &QPushButton::clicked, this, [this]() { navigateTo(5); });
@@ -1767,6 +1770,7 @@ void MainWindow::navigateTo(int pageIndex)
     m_navPerformance->setChecked(pageIndex == 6);
     m_navProjects->setChecked(pageIndex == 7);
     m_navGit->setChecked(pageIndex == 8);
+    m_navWorkflows->setChecked(pageIndex == 9);
     if (pageIndex == 8 && !m_agent.gitAssistant().root().isEmpty() && !m_agent.gitAssistant().busy())
         m_agent.gitAssistant().refresh();
 
@@ -1801,6 +1805,11 @@ void MainWindow::reparentInputCard(QVBoxLayout *targetLayout)
 // ─────────────────────────────────────────────────────────────
 //  Constructor
 // ─────────────────────────────────────────────────────────────
+MainWindow::~MainWindow()
+{
+    if (auto *workflows = findChild<WorkflowPage *>()) workflows->shutdown();
+}
+
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
 {
@@ -1881,6 +1890,15 @@ MainWindow::MainWindow(QWidget *parent)
     gitPage->setModel(m_agent.currentModel(), false);
     connect(&m_agent, &Agent::modelReady, gitPage, [gitPage](const QString &model) { gitPage->setModel(model, true); });
     connect(&m_agent, &Agent::modelError, gitPage, [gitPage] { gitPage->setModel({}, false); });
+    auto *workflowPage = new WorkflowPage(m_agent, m_pageStack);
+    m_pageStack->addWidget(workflowPage);             // 9
+    connect(&m_agent, &Agent::workflowRequested, this, [this] { navigateTo(9); });
+    connect(workflowPage, &WorkflowPage::notification, this, [this](const QString &message) {
+        if (m_trayIcon && QSystemTrayIcon::supportsMessages())
+            m_trayIcon->showMessage(QStringLiteral("AI Workflow Automation"), message);
+        else
+            statusBar()->showMessage(message, 8000);
+    });
     mainHLayout->addWidget(m_pageStack, 1);
 
     setCentralWidget(central);
