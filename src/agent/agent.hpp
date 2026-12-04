@@ -1,6 +1,7 @@
 #ifndef TITANAI_AGENT_HPP
 #define TITANAI_AGENT_HPP
 
+#include "memory/memory_manager.hpp"
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -45,6 +46,9 @@ public:
     ~Agent() override = default;
 
     void sendMessage(const QString &message);
+    PersonalMemory::MemoryManager &memory() { return m_memory; }
+    PersonalMemory::Context memoryContext() const;
+    void setMemoryWorkflow(const QString &id) { m_memoryWorkflow = id; }
     void explainPerformanceAlert(const QString &key, qint64 timestamp);
     GitAssistant::Assistant &gitAssistant() { return m_gitAssistant; }
     ProjectAnalysis::ProjectAnalyzer &projectAnalyzer() { return m_projectAnalyzer; }
@@ -119,6 +123,8 @@ public:
 
 signals:
     void responseChunkReceived(const QString &chunk);
+    void memoryRequested(const QString &intent, const QString &text);
+    void memoryResponseReceived(const QString &response);
     void workflowRequested(const QString &request);
     void responseReceived(const QString &response);
     void errorOccurred(const QString &error);
@@ -198,7 +204,7 @@ private:
     bool handleTerminalQuery(const QString &message);
     bool handleAutomationQuery(const QString &message);
     bool handleRagQuery(const QString &message);
-    void startRagGroundedAnswer(const QString &message, const QString &query);
+    void startRagGroundedAnswer(const QString &message, const QString &query, bool personalize = false);
     void startPasteFix(const QString &message);
     void startBuildFix();
     void requestFix(const QList<CodeFixer::BuildError> &errors);
@@ -240,6 +246,9 @@ private:
     AutomationExecutor m_automationExecutor;
     AutomationHistoryManager m_automationHistoryManager;
     RagManager m_ragManager;
+    PersonalMemory::MemoryManager m_memory;
+    QString m_memoryWorkflow;
+    void answerWithMemory(const QString &message, const QString &query, bool inspect = false);
     bool m_terminalChatGeneration{false};
     QString m_terminalPendingRequest;
     bool m_ragAutoGround{true};

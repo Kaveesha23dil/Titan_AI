@@ -19,7 +19,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Find Qt6 dependencies
-find_package(Qt6 REQUIRED COMPONENTS Core Network Widgets Multimedia MultimediaWidgets TextToSpeech Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Network Sql Widgets Multimedia MultimediaWidgets TextToSpeech Test)
 
 set(TITANAI_MONITORING_SOURCES
     src/monitoring/system_metrics_collector.cpp
@@ -39,11 +39,18 @@ set(TITANAI_GIT_ASSISTANT_SOURCES
     src/git_assistant/git_assistant.cpp
 )
 
+set(TITANAI_MEMORY_SOURCES
+    src/memory/memory_store.cpp
+    src/memory/memory_manager.cpp
+)
+
 # Add target executable
 add_executable(TitanAI
     src/main.cpp
     resources.qrc
     src/gui/main_window.cpp
+    src/gui/memory_page.cpp
+    ${TITANAI_MEMORY_SOURCES}
     src/gui/performance_page.cpp
     src/gui/project_analyzer_page.cpp
     src/gui/git_assistant_page.cpp
@@ -121,6 +128,7 @@ target_include_directories(TitanAI PRIVATE
 
 target_link_libraries(TitanAI PRIVATE
     Qt6::Core
+    Qt6::Sql
     Qt6::Network
     Qt6::Widgets
     Qt6::Multimedia
@@ -145,6 +153,7 @@ endif()
 # Test runner executable
 add_executable(titanai_tests
     tests/test_all.cpp
+    ${TITANAI_MEMORY_SOURCES}
     ${TITANAI_GIT_ASSISTANT_SOURCES}
     ${TITANAI_PROJECT_ANALYZER_SOURCES}
     ${TITANAI_MONITORING_SOURCES}
@@ -196,6 +205,7 @@ target_include_directories(titanai_tests PRIVATE
 )
 target_link_libraries(titanai_tests PRIVATE
     Qt6::Core
+    Qt6::Sql
     Qt6::Network
     Qt6::Multimedia
     Qt6::Widgets
@@ -264,3 +274,14 @@ target_include_directories(titanai_workflow_tests PRIVATE src)
 target_link_libraries(titanai_workflow_tests PRIVATE Qt6::Core Qt6::Network Qt6::Test)
 target_compile_options(titanai_workflow_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME titanai_workflow_tests COMMAND titanai_workflow_tests)
+
+add_executable(titanai_memory_tests
+    tests/memory/test_memory.cpp
+    ${TITANAI_MEMORY_SOURCES}
+    src/rag/embedding_client.cpp
+    src/llm/ollama_client.cpp
+)
+target_include_directories(titanai_memory_tests PRIVATE src)
+target_link_libraries(titanai_memory_tests PRIVATE Qt6::Core Qt6::Network Qt6::Sql Qt6::Test)
+target_compile_options(titanai_memory_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME titanai_memory_tests COMMAND titanai_memory_tests)

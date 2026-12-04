@@ -20,6 +20,7 @@ class WorkflowPage : public QWidget {
 public:
     explicit WorkflowPage(Agent &agent, QWidget *parent = nullptr);
     void shutdown() { m_engine.shutdown(); }
+    QList<Workflow::Definition> savedWorkflows() const { return m_scheduler.definitions(); }
     void receiveRequest(const QString &request);
 signals:
     void notification(const QString &message);
