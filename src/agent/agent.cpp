@@ -129,8 +129,20 @@ void Agent::onModelReady(const QString &model)
 
 void Agent::sendMessage(const QString &message)
 {
-    // Log the user message to the active conversation session
     m_chatHistoryManager.appendMessage(QStringLiteral("user"), message);
+
+    static const QRegularExpression workflowIntent(
+        QStringLiteral(R"(^\s*(?:(?:please\s+)?(?:create|build|set up) (?:an? |the )?(?:automation|workflow)\b)"
+                       R"(|automate\b|every (?:day|morning|evening|night|week|month|monday|tuesday|wednesday|)"
+                       R"(thursday|friday|saturday|sunday)\b|notify me (?:if|when)\b)"
+                       R"(|open my development environment every (?:morning|day)\b)"
+                       R"(|generate (?:a )?(?:daily|weekly|monthly) .{1,80}report\b))"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (workflowIntent.match(message).hasMatch()) {
+        emit responseReceived(QStringLiteral("Review the request and select resources in AI Workflow Automation."));
+        emit workflowRequested(message);
+        return;
+    }
 
     if (handleChatHistoryQuery(message)) {
         return;

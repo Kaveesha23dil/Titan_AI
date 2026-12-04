@@ -34,7 +34,7 @@ class MainWindow : public QMainWindow {
 
 public:
     explicit MainWindow(QWidget *parent = nullptr);
-    ~MainWindow() override = default;
+    ~MainWindow() override;
 
 private slots:
     void onSendClicked();
@@ -181,6 +181,7 @@ private:
     // --- Desktop Automation ---
     QPushButton *m_navProjects{nullptr};
     QPushButton *m_navGit{nullptr};
+    QPushButton *m_navWorkflows{nullptr};
     QPushButton *m_navPerformance{nullptr};
     QPushButton *m_navAutomation{nullptr}; ///< Sidebar desktop automation button
     DesktopAutomationPage *m_automationPage{nullptr}; ///< Desktop automation page
