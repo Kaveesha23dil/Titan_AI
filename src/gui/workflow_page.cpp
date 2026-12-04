@@ -40,7 +40,7 @@
 using namespace Workflow;
 namespace {
 QString id() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
-const QStringList triggerNames{"Manual", "Once", "Daily", "Weekly", "Monthly", "Interval", "Performance threshold"};
+const QStringList triggerNames{"Manual", "Once", "Daily", "Weekly", "Monthly", "Interval", "Performance threshold", "Notification event"};
 const QStringList comparisonNames{"Succeeded", "Failed", "True", "False", "Above", "Below"};
 
 class Canvas : public QGraphicsView {
@@ -346,8 +346,7 @@ WorkflowPage::WorkflowPage(Agent &agent, QWidget *parent)
         if (action == "notify") emit notification(output["message"].toString());
     });
     connect(&m_engine, &WorkflowEngine::finished, this, [this](const QJsonObject &record) {
-        if (!m_scheduler.preference("notifications", 1)) return;
-        emit notification(QStringLiteral("%1 — %2").arg(record["name"].toString(), record["state"].toString()));
+        emit executionReported(record, m_scheduler.preference("notifications", 1) != 0);
     });
     connect(&m_scheduler, &WorkflowScheduler::updated, this, &WorkflowPage::refreshDashboard);
     connect(&m_scheduler, &WorkflowScheduler::schedulerError, this, [this](const QString &error) {
@@ -728,6 +727,12 @@ void WorkflowPage::configureWorkflow() {
     form->addRow("Performance metric", metric);
     auto *threshold = spin("Threshold percent", 0, 100, qRound(m_definition.trigger.threshold));
     auto *duration = spin("Threshold duration in seconds", 1, 3600, m_definition.trigger.durationSeconds);
+    auto *notification = new QComboBox;
+    notification->addItem("Performance warning", "system.alert");
+    notification->addItem("Workflow failure", "workflow.failed");
+    notification->addItem("Git operation result", "git.result");
+    notification->setCurrentIndex(qMax(0, notification->findData(m_definition.trigger.notificationEvent)));
+    form->addRow("Notification event", notification);
     auto *limits = spin("Parallel actions", 1, 4, m_definition.concurrency);
     auto *timeout = spin("Workflow deadline in seconds", 1, 900, m_definition.timeoutMs / 1000);
     auto *failure = new QComboBox;
@@ -745,7 +750,7 @@ void WorkflowPage::configureWorkflow() {
         const QTimeZone selectedZone(zones->currentText().toUtf8());
         const QDateTime selectedStart(start->date(), start->time(), selectedZone);
         definition.trigger = {static_cast<Trigger::Kind>(kind->currentIndex()), selectedStart, zones->currentText(),
-                              interval->value(), metric->currentText(), double(threshold->value()), duration->value()};
+                              interval->value(), metric->currentText(), double(threshold->value()), duration->value(), notification->currentData().toString()};
         definition.concurrency = limits->value();
         definition.timeoutMs = timeout->value() * 1000;
         definition.failurePolicy = static_cast<FailurePolicy>(failure->currentIndex());
@@ -762,6 +767,8 @@ QString WorkflowPage::approvalSummary() const {
             static_cast<int>(m_definition.failurePolicy))));
     if (trigger.kind == Trigger::Kind::Threshold) {
         lines.append(QStringLiteral("%1 ≥ %2% for %3 seconds").arg(trigger.metric).arg(trigger.threshold).arg(trigger.durationSeconds));
+    } else if (trigger.kind == Trigger::Kind::Notification) {
+        lines.append("Authorized notification event · " + trigger.notificationEvent);
     } else if (trigger.kind != Trigger::Kind::Manual) {
         lines.append(trigger.start.toTimeZone(QTimeZone(trigger.zone.toUtf8())).toString(Qt::ISODate) + " " + trigger.zone);
         if (trigger.kind == Trigger::Kind::Interval)

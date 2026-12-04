@@ -217,6 +217,17 @@ class TitanAiTestSuite : public QObject {
     Q_OBJECT
 
 private slots:
+    void testNotificationSummaryRoutesBeforeToolDispatch() {
+        Agent agent;
+        QSignalSpy query(&agent, &Agent::notificationSummaryRequested);
+        QSignalSpy workflows(&agent, &Agent::workflowRequested);
+        agent.sendMessage("Which workflows failed today?");
+        QCOMPARE(query.size(), 1);
+        QCOMPARE(query.first().first().toString(), "Which workflows failed today?");
+        QVERIFY(workflows.isEmpty());
+        QVERIFY(!Agent::isNotificationQuery("Check Git status"));
+    }
+
     void testMemoryIntentRoutesToReviewBeforeToolDispatch() {
         Agent agent;
         QSignalSpy draft(&agent, &Agent::memoryRequested);

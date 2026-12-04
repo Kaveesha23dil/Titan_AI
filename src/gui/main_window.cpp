@@ -1,3 +1,4 @@
+#include "notification_page.hpp"
 #include "memory_page.hpp"
 #include "workflow_page.hpp"
 #include "gui/main_window.hpp"
@@ -478,6 +479,7 @@ QWidget *MainWindow::createSidebar()
     m_navGit = makeNavBtn(QStringLiteral("git_assistant"), QStringLiteral("AI Git Assistant"));
     m_navWorkflows = makeNavBtn(QStringLiteral("automation"), QStringLiteral("AI Workflow Automation"));
     m_navMemory = makeNavBtn(QStringLiteral("knowledge"), QStringLiteral("AI Memory"));
+    m_navNotifications = makeNavBtn(QStringLiteral("calendar"), QStringLiteral("Smart Notifications"));
     m_navHome->setChecked(true);
 
     layout->addStretch(1);
@@ -503,6 +505,7 @@ QWidget *MainWindow::createSidebar()
     connect(m_navGit, &QPushButton::clicked, this, [this] { navigateTo(8); });
     connect(m_navWorkflows, &QPushButton::clicked, this, [this] { navigateTo(9); });
     connect(m_navMemory, &QPushButton::clicked, this, [this] { navigateTo(10); });
+    connect(m_navNotifications, &QPushButton::clicked, this, [this] { navigateTo(11); });
     connect(m_navProjects, &QPushButton::clicked, this, [this]() { navigateTo(7); });
     connect(m_navPerformance, &QPushButton::clicked, this, [this]() { navigateTo(6); });
     connect(m_navSettings, &QPushButton::clicked, this, [this]() { navigateTo(5); });
@@ -1775,6 +1778,7 @@ void MainWindow::navigateTo(int pageIndex)
     m_navGit->setChecked(pageIndex == 8);
     m_navWorkflows->setChecked(pageIndex == 9);
     m_navMemory->setChecked(pageIndex == 10);
+    m_navNotifications->setChecked(pageIndex == 11);
     if (pageIndex == 8 && !m_agent.gitAssistant().root().isEmpty() && !m_agent.gitAssistant().busy())
         m_agent.gitAssistant().refresh();
 
@@ -1812,6 +1816,7 @@ void MainWindow::reparentInputCard(QVBoxLayout *targetLayout)
 MainWindow::~MainWindow()
 {
     if (auto *workflows = findChild<WorkflowPage *>()) workflows->shutdown();
+    delete findChild<NotificationPage *>();
 }
 
 MainWindow::MainWindow(QWidget *parent)
@@ -1875,12 +1880,12 @@ MainWindow::MainWindow(QWidget *parent)
                 if (beginPerformanceChat(QStringLiteral("Explain the selected performance alert.")))
                     m_agent.explainPerformanceAlert(key, timestamp);
             });
+    using SmartNotifications::Event;
+    using SmartNotifications::Source;
     connect(&m_agent.monitoringService(), &Monitoring::MonitoringService::alertRaised,
             this, [this](const QString &message) {
-                if (m_trayIcon && QSystemTrayIcon::supportsMessages())
-                    m_trayIcon->showMessage(QStringLiteral("System Performance"), message);
-                else
-                    statusBar()->showMessage(message, 8000);
+                const auto metric = message.section(QStringLiteral(" · "), 0, 0).left(80);
+                publishNotice(Source::Performance, Event::Warning, metric + " warning", message, true);
             });
     auto *projects = new ProjectAnalyzerPage(m_agent.projectAnalyzer(), m_pageStack);
     m_pageStack->addWidget(projects);                // 7
@@ -1898,17 +1903,75 @@ MainWindow::MainWindow(QWidget *parent)
     m_pageStack->addWidget(workflowPage);             // 9
     connect(&m_agent, &Agent::workflowRequested, this, [this] { navigateTo(9); });
     connect(workflowPage, &WorkflowPage::notification, this, [this](const QString &message) {
-        if (m_trayIcon && QSystemTrayIcon::supportsMessages())
-            m_trayIcon->showMessage(QStringLiteral("AI Workflow Automation"), message);
-        else
-            statusBar()->showMessage(message, 8000);
+        publishNotice(Source::Workflow, Event::Information, "Workflow notification", message, true);
     });
+    connect(workflowPage, &WorkflowPage::executionReported, this, [this](const QJsonObject &record, bool popup) {
+        auto state = record["state"].toString();
+        const auto event = state == "Failed" ? Event::Failure : state == "Completed" ? Event::Success : Event::Information;
+        publishNotice(Source::Workflow, event, "Workflow " + state.toLower(), record["name"].toString(),
+                      popup, record["workflow"].toString(), record["notification_triggered"].toBool());
+    });
+    connect(&m_smartNotifications, &SmartNotifications::NotificationManager::workflowEvent,
+            workflowPage, &WorkflowPage::acceptNotification, Qt::QueuedConnection);
     auto *memoryPage = new MemoryPage(m_agent, [workflowPage] { return workflowPage->savedWorkflows(); }, m_pageStack);
     m_pageStack->addWidget(memoryPage);
     connect(&m_agent, &Agent::memoryResponseReceived, this, &MainWindow::onResponseReceived);
     connect(&m_agent, &Agent::memoryRequested, this, [this, memoryPage](const QString &intent, const QString &text) {
         navigateTo(10);
         memoryPage->handleRequest(intent, text);
+    });
+    auto *notifications = new NotificationPage(m_smartNotifications,
+        [this] { return m_modelReady ? m_agent.currentModel() : QString(); }, m_pageStack);
+    m_pageStack->addWidget(notifications);           // 11
+    connect(&m_agent, &Agent::notificationSummaryRequested, this, [this, notifications](const QString &query) {
+        navigateTo(11);
+        notifications->summarizeRequest(query);
+    });
+    connect(&m_smartNotifications, &SmartNotifications::NotificationManager::popupRequested,
+            this, [this](const QString &title, const QString &body) {
+        if (m_trayIcon && QSystemTrayIcon::supportsMessages()) m_trayIcon->showMessage(title, body);
+        else statusBar()->showMessage(body.isEmpty() ? title : body, 8000);
+    });
+    connect(notifications, &NotificationPage::openModule, this, [this](Source source) {
+        switch (source) {
+        case Source::Performance: navigateTo(6); break;
+        case Source::Workflow: navigateTo(9); break;
+        case Source::Git: navigateTo(8); break;
+        case Source::Project: navigateTo(7); break;
+        case Source::Calendar: onOpenCalendarSettings(); break;
+        case Source::Model: navigateTo(5); break;
+        case Source::DesktopAutomation: navigateTo(4); break;
+        case Source::Terminal: navigateTo(3); break;
+        case Source::Updates: navigateTo(2); break;
+        case Source::SystemdUser: break;
+        }
+    });
+    connect(&m_agent.gitAssistant(), &GitAssistant::Assistant::operationCompleted,
+            this, [this](const QString &operation, bool success) {
+        publishNotice(Source::Git, success ? Event::Success : Event::Failure,
+                      success ? "Git operation completed" : "Git operation failed", operation);
+    });
+    connect(&m_agent.projectAnalyzer(), &ProjectAnalysis::ProjectAnalyzer::analysisCompleted,
+            this, [this](const QString &id, bool success) {
+        publishNotice(Source::Project, success ? Event::Success : Event::Failure,
+                      success ? "Project analysis ready" : "Project analysis failed", {}, false, id);
+    });
+    connect(&m_agent, &Agent::modelError, this, [this] {
+        publishNotice(Source::Model, Event::Failure, "Local Ollama model unavailable");
+    });
+    connect(&m_agent.automationExecutor(), &AutomationExecutor::workflowFinished, this,
+            [this](const AutomationWorkflowResult &result) {
+        const auto outcome = result.status == AutomationWorkflowStatus::Completed ? Event::Success :
+                             result.status == AutomationWorkflowStatus::Failed ? Event::Failure : Event::Information;
+        publishNotice(Source::DesktopAutomation, outcome, "Desktop automation finished",
+                      automationWorkflowStatusName(result.status), false, result.workflowId);
+    });
+    connect(&m_agent.terminalExecutor(), &TerminalExecutor::finished, this,
+            [this](int code, QProcess::ExitStatus status, qint64, bool timedOut, bool cancelled) {
+        const auto event = cancelled ? Event::Information :
+                           code == 0 && status == QProcess::NormalExit && !timedOut ? Event::Success : Event::Failure;
+        publishNotice(Source::Terminal, event, cancelled ? "Terminal action canceled" :
+                      event == Event::Success ? "Terminal action completed" : "Terminal action failed");
     });
     mainHLayout->addWidget(m_pageStack, 1);
 
@@ -2235,7 +2298,7 @@ void MainWindow::onSendClicked()
     QString text = m_input->text().trimmed();
     if (!m_modelReady && (!m_pendingImage.isNull()
         || (Monitoring::PerformanceAnalyzer::intent(text) == Monitoring::Intent::None
-            && !ProjectAnalysis::ProjectAnalyzer::isProjectQuestion(text)))) {
+            && !ProjectAnalysis::ProjectAnalyzer::isProjectQuestion(text) && !Agent::isNotificationQuery(text)))) {
         if (!text.isEmpty() || !m_pendingImage.isNull())
             statusBar()->showMessage(QStringLiteral("The local model is unavailable. Local project and performance measurements are available."), 6000);
         return;
@@ -2635,15 +2698,9 @@ void MainWindow::onPeriodicUpdateCheckDone(int count)
 {
     if (count <= 0) return; // Nothing to notify
 
-    // System tray popup notification
-    if (m_trayIcon && m_trayIcon->supportsMessages()) {
-        m_trayIcon->showMessage(
-            QStringLiteral("TitanAI – Updates Available 🔄"),
-            QStringLiteral("%1 package update(s) available. Click to view.").arg(count),
-            QSystemTrayIcon::Information,
-            8000  // show for 8 seconds
-        );
-    }
+    publishNotice(SmartNotifications::Source::Updates, SmartNotifications::Event::Information,
+                  QStringLiteral("Package updates available"),
+                  QStringLiteral("%1 package update(s) available.").arg(count), true);
 
     // Also update the badge without switching pages (user may be mid-task)
     if (m_updateCountBadge) {
@@ -3183,8 +3240,36 @@ void MainWindow::onCalendarEventsReady(const QString &eventsSummary)
     }
 }
 
+void MainWindow::publishNotice(SmartNotifications::Source source, SmartNotifications::Event event,
+                               QString title, QString body, bool popup, QString related, bool triggered)
+{
+    SmartNotifications::Notification record;
+    record.source = source;
+    record.event = event;
+    record.title = std::move(title);
+    record.body = std::move(body);
+    record.relatedId = std::move(related);
+    record.popup = popup;
+    record.triggeredWorkflow = triggered;
+    m_smartNotifications.publish(std::move(record));
+}
+
 void MainWindow::onCalendarNotificationAlert(const QString &title, const QString &message)
 {
+    using namespace SmartNotifications;
+    const auto config = m_agent.notificationManager().config();
+    const auto rule = m_smartNotifications.rule(Source::Calendar);
+    Notification record;
+    record.source = Source::Calendar;
+    record.event = Event::Information;
+    record.title = title;
+    record.body = message;
+    record.popup = config.desktopPopup;
+    record.banner = config.inAppNotification;
+    m_smartNotifications.publish(std::move(record));
+    const auto priority = priorityName(static_cast<Priority>(rule.priority)).isEmpty()
+        ? Priority::Low : static_cast<Priority>(rule.priority);
+    if (!config.inAppNotification || rule.mute || m_smartNotifications.focus().defers(priority)) return;
     m_notificationBanner->setText(QStringLiteral("<b>%1</b> - %2")
                                      .arg(title.toHtmlEscaped(), message.toHtmlEscaped()));
     m_notificationBanner->setVisible(true);

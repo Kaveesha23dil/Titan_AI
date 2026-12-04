@@ -541,7 +541,7 @@ void WorkflowScheduler::disarm() {
     emit updated();
 }
 
-QString WorkflowScheduler::run(const Definition &definition, bool explicitlyApproved) {
+QString WorkflowScheduler::run(const Definition &definition, bool explicitlyApproved, bool notificationTriggered) {
     if (!isOwner()) return QStringLiteral("Another TitanAI instance owns the workflow runner.");
     return m_engine.start(definition, explicitlyApproved ? WorkflowSecurityManager::fingerprint(definition) :
         m_settings.value("workflows/approval/" + definition.id).toByteArray(), metrics(),
@@ -549,11 +549,12 @@ QString WorkflowScheduler::run(const Definition &definition, bool explicitlyAppr
             m_settings.setValue("workflows/in_progress/" + record["id"].toString(), encode(record));
             m_settings.sync();
             return m_settings.status() == QSettings::NoError;
-        });
+        }, notificationTriggered);
 }
 
 QDateTime WorkflowScheduler::next(const Trigger &trigger, const QDateTime &after) {
-    if (!trigger.start.isValid() || trigger.kind == Trigger::Kind::Manual || trigger.kind == Trigger::Kind::Threshold)
+    if (!trigger.start.isValid() || trigger.kind == Trigger::Kind::Manual || trigger.kind == Trigger::Kind::Threshold ||
+        trigger.kind == Trigger::Kind::Notification)
         return {};
     const QTimeZone zone(trigger.zone.toUtf8());
     if (!zone.isValid()) return {};
@@ -597,6 +598,37 @@ void WorkflowScheduler::trigger(const Definition &definition, const QString &occ
     }
     const auto error = run(definition, false);
     if (!error.isEmpty()) emit schedulerError(definition.name + " — " + error);
+}
+
+void WorkflowScheduler::acceptNotification(const QString &id, const QString &kind) {
+    if (!isOwner() || QUuid::fromString(id).isNull() ||
+        !QStringList{"system.alert", "workflow.failed", "git.result"}.contains(kind)) return;
+    const auto eventId = QUuid::fromString(id).toString(QUuid::WithoutBraces);
+    auto recent = m_settings.value("workflows/notification/recent").toStringList();
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    if (recent.contains(eventId) || now - m_settings.value("workflows/notification/last", 0).toLongLong() < 30000)
+        return;
+    int dispatched = 0;
+    for (const auto &definition : definitions()) {
+        if (definition.trigger.kind != Trigger::Kind::Notification || definition.trigger.notificationEvent != kind ||
+            !armed(definition)) continue;
+        const auto key = "workflows/notification/cooldown/" + definition.id;
+        if (now - m_settings.value(key, 0).toLongLong() < 300000) continue;
+        if (dispatched == 0) {
+            recent.prepend(eventId);
+            m_settings.setValue("workflows/notification/recent", recent.mid(0, 128));
+            m_settings.setValue("workflows/notification/last", now);
+        }
+        m_settings.setValue(key, now);
+        m_settings.sync();
+        if (m_settings.status() != QSettings::NoError) {
+            emit schedulerError("Could not persist notification trigger state.");
+            return;
+        }
+        const auto error = run(definition, false, true);
+        if (!error.isEmpty()) emit schedulerError(definition.name + " — " + error);
+        if (++dispatched >= 2) break;
+    }
 }
 
 void WorkflowScheduler::tick() {

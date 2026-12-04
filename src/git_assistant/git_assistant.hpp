@@ -59,6 +59,7 @@ signals:
     void snapshot(const GitAssistant::Status &status, const QString &branches, const QString &remotes);
     void document(const QString &kind, const QByteArray &content);
     void approvalRequested(const QString &title, const QByteArray &preview);
+    void operationCompleted(const QString &operation, bool success);
     void notice(const QString &message);
     void answer(const QString &text, bool central);
     void findings(const QList<GitAssistant::Finding> &findings);

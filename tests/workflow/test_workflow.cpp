@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimeZone>
+#include <QUuid>
 
 #include <thread>
 
@@ -346,6 +347,32 @@ private slots:
         QTRY_COMPARE(finished.size(), 1);
         scheduler.sample({{"cpu", 91}});
         QTest::qWait(150);
+        QCOMPARE(finished.size(), 1);
+        scheduler.disarm();
+    }
+
+    void approvedNotificationTriggerAndCooldown() {
+        WorkflowEngine engine(builtInActions());
+        WorkflowScheduler scheduler(engine);
+        auto workflow = definition({step("alert", "notify", {{"message", "A monitored event occurred"}})});
+        workflow.id = "notification-test";
+        workflow.enabled = true;
+        workflow.trigger.kind = Trigger::Kind::Notification;
+        workflow.trigger.notificationEvent = "system.alert";
+        const auto event = QUuid::createUuid().toString();
+        QVERIFY(scheduler.save(workflow, false));
+        QSignalSpy finished(&engine, &WorkflowEngine::finished);
+        scheduler.acceptNotification(event, "system.alert");
+        QVERIFY(engine.active().isEmpty());
+        QVERIFY(scheduler.save(workflow, true));
+        scheduler.acceptNotification(event, "unknown");
+        QVERIFY(engine.active().isEmpty());
+        scheduler.acceptNotification(event, "system.alert");
+        QTRY_COMPARE(finished.size(), 1);
+        QVERIFY(finished.first().first().toJsonObject()["notification_triggered"].toBool());
+        scheduler.acceptNotification(event, "system.alert");
+        scheduler.acceptNotification(QUuid::createUuid().toString(), "system.alert");
+        QVERIFY(engine.active().isEmpty());
         QCOMPARE(finished.size(), 1);
         scheduler.disarm();
     }

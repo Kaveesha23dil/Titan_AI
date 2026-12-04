@@ -1,6 +1,7 @@
 #ifndef TITANAI_MAIN_WINDOW_HPP
 #define TITANAI_MAIN_WINDOW_HPP
 
+#include "notifications/notification_manager.hpp"
 #include <QMainWindow>
 #include <QSettings>
 #include <QImage>
@@ -141,7 +142,10 @@ private:
     void exportCurrentConversationAsPdf();
 
     // --- Core state ---
+    void publishNotice(SmartNotifications::Source source, SmartNotifications::Event event, QString title,
+                       QString body = {}, bool popup = false, QString related = {}, bool triggered = false);
     Agent m_agent;
+    SmartNotifications::NotificationManager m_smartNotifications;
     VoiceEngine m_voiceEngine;
     QSettings m_settings{QStringLiteral("TitanAI"), QStringLiteral("TitanAI")};
     QString m_projectDirectory;
@@ -183,6 +187,7 @@ private:
     QPushButton *m_navGit{nullptr};
     QPushButton *m_navWorkflows{nullptr};
     QPushButton *m_navMemory{nullptr};
+    QPushButton *m_navNotifications{nullptr};
     QPushButton *m_navPerformance{nullptr};
     QPushButton *m_navAutomation{nullptr}; ///< Sidebar desktop automation button
     DesktopAutomationPage *m_automationPage{nullptr}; ///< Desktop automation page

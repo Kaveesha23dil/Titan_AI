@@ -541,3 +541,7 @@ Open **AI Workflow Automation** in the sidebar to build workflows from a natural
 ### Personal AI Memory
 
 Open **AI Memory** to opt in, approve notes, inspect what TitanAI remembers, and manage deletion or export. Saved notes can be global or scoped to a project, conversation, or selected workflow. TitanAI combines keyword search with optional local Ollama embeddings. See the [Personal AI Memory guide](docs/personal-memory.md) for approval, privacy, storage, and retrieval details.
+
+### Smart Notifications
+
+Open **Smart Notifications** to search TitanAI alerts, inspect approved source activity, and summarize inbox records. Focus Mode defers TitanAI pop-ups, and independently approved workflows can react to supported internal event types. The optional session integration collects failed jobs for explicitly authorized systemd user services. See the [Smart Notifications guide](docs/smart-notifications.md) for supported sources, desktop capabilities, privacy, and retention.

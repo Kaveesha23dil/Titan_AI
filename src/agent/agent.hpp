@@ -46,6 +46,7 @@ public:
     ~Agent() override = default;
 
     void sendMessage(const QString &message);
+    static bool isNotificationQuery(const QString &message);
     PersonalMemory::MemoryManager &memory() { return m_memory; }
     PersonalMemory::Context memoryContext() const;
     void setMemoryWorkflow(const QString &id) { m_memoryWorkflow = id; }
@@ -125,6 +126,7 @@ signals:
     void responseChunkReceived(const QString &chunk);
     void memoryRequested(const QString &intent, const QString &text);
     void memoryResponseReceived(const QString &response);
+    void notificationSummaryRequested(const QString &query);
     void workflowRequested(const QString &request);
     void responseReceived(const QString &response);
     void errorOccurred(const QString &error);

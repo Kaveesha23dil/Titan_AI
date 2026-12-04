@@ -43,7 +43,8 @@ public:
     void disarm();
     void sample(const QJsonObject &metrics);
     QJsonObject metrics() const { return m_clock.elapsed() - m_lastSample < 15000 ? m_metrics : QJsonObject{}; }
-    QString run(const Definition &definition, bool explicitlyApproved);
+    QString run(const Definition &definition, bool explicitlyApproved, bool notificationTriggered = false);
+    void acceptNotification(const QString &eventId, const QString &eventKind);
     static QDateTime next(const Trigger &trigger, const QDateTime &after);
 signals:
     void updated();

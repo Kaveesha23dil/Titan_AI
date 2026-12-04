@@ -15,7 +15,7 @@
 
 namespace Workflow {
 namespace {
-const QStringList triggerNames{"manual", "once", "daily", "weekly", "monthly", "interval", "threshold"};
+const QStringList triggerNames{"manual", "once", "daily", "weekly", "monthly", "interval", "threshold", "notification"};
 const QStringList failurePolicies{"continue_independent", "stop", "pause"};
 const QStringList comparisons{"success", "failure", "true", "false", "above", "below"};
 QJsonObject referenceJson(const Reference &ref) { return {{"step", ref.step}, {"output", ref.output}}; }
@@ -82,13 +82,15 @@ QJsonObject Definition::json() const {
             row["iteration"] = QJsonObject{{"parameter", step.iterationParameter}, {"values", step.collection}};
         rows.append(row);
     }
+    QJsonObject triggerJson{{"kind", triggerNames.value(static_cast<int>(trigger.kind))},
+                            {"start", trigger.start.toString(Qt::ISODate)}, {"zone", trigger.zone},
+                            {"interval_minutes", trigger.intervalMinutes}, {"metric", trigger.metric},
+                            {"threshold", trigger.threshold}, {"duration_seconds", trigger.durationSeconds}};
+    if (trigger.kind == Trigger::Kind::Notification) triggerJson["event"] = trigger.notificationEvent;
     return {{"schema", 1}, {"id", id}, {"name", name}, {"description", description}, {"version", version},
             {"enabled", enabled}, {"concurrency", concurrency}, {"timeout_ms", timeoutMs}, {"steps", rows},
             {"failure_policy", failurePolicies.value(static_cast<int>(failurePolicy))},
-            {"trigger", QJsonObject{{"kind", triggerNames.value(static_cast<int>(trigger.kind))},
-                                    {"start", trigger.start.toString(Qt::ISODate)}, {"zone", trigger.zone},
-                                    {"interval_minutes", trigger.intervalMinutes}, {"metric", trigger.metric},
-                                    {"threshold", trigger.threshold}, {"duration_seconds", trigger.durationSeconds}}}};
+            {"trigger", triggerJson}};
 }
 
 std::optional<Definition> Definition::parse(const QJsonObject &object, QString &error) {
@@ -127,7 +129,7 @@ std::optional<Definition> Definition::parse(const QJsonObject &object, QString &
                           QDateTime::fromString(trigger["start"].toString(), Qt::ISODate),
                           trigger["zone"].toString(), trigger["interval_minutes"].toInt(60),
                           trigger["metric"].toString(), trigger["threshold"].toDouble(90),
-                          trigger["duration_seconds"].toInt(60)};
+                          trigger["duration_seconds"].toInt(60), trigger["event"].toString()};
     for (const auto &value : object["steps"].toArray()) {
         const auto row = value.toObject();
         if (!row["id"].isString() || !row["action"].isString() ||
@@ -213,7 +215,10 @@ QString WorkflowSecurityManager::validate(const Definition &definition, const Wo
     const auto &trigger = definition.trigger;
     if (static_cast<int>(trigger.kind) < 0 || static_cast<int>(trigger.kind) >= triggerNames.size())
         return QStringLiteral("Invalid workflow trigger.");
-    if (trigger.kind == Trigger::Kind::Threshold) {
+    if (trigger.kind == Trigger::Kind::Notification) {
+        if (!QStringList{"system.alert", "workflow.failed", "git.result"}.contains(trigger.notificationEvent))
+            return QStringLiteral("Choose a registered notification event.");
+    } else if (trigger.kind == Trigger::Kind::Threshold) {
         if (!QStringList{"cpu", "memory", "disk"}.contains(trigger.metric) ||
             !(trigger.threshold >= 0 && trigger.threshold <= 100) ||
             trigger.durationSeconds < 1 || trigger.durationSeconds > 3600)
@@ -301,7 +306,7 @@ QJsonObject Run::json() const {
                                     {"output_fields", QJsonArray::fromStringList(it->result.outputs.keys())}};
     return {{"id", id}, {"workflow", definition.id}, {"name", definition.name}, {"version", definition.version},
             {"started", started.toString(Qt::ISODate)}, {"ended", ended.toString(Qt::ISODate)},
-            {"state", stateName(state)}, {"steps", rows}, {"approval", QString::fromLatin1(approval)}};
+            {"state", stateName(state)}, {"notification_triggered", notificationTriggered}, {"steps", rows}, {"approval", QString::fromLatin1(approval)}};
 }
 
 WorkflowEngine::WorkflowEngine(WorkflowActionRegistry registry, QObject *parent)
@@ -322,7 +327,7 @@ void WorkflowEngine::setLimits(int workflows, int actions) {
 }
 
 QString WorkflowEngine::start(const Definition &definition, const QByteArray &approval, QJsonObject metrics,
-                              const Journal &journal) {
+                              const Journal &journal, bool notificationTriggered) {
     const auto error = WorkflowSecurityManager::validate(definition, m_registry);
     if (!error.isEmpty()) return error;
     if (approval != WorkflowSecurityManager::fingerprint(definition))
@@ -335,6 +340,7 @@ QString WorkflowEngine::start(const Definition &definition, const QByteArray &ap
     run.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     run.definition = definition;
     run.approval = approval;
+    run.notificationTriggered = notificationTriggered;
     run.started = QDateTime::currentDateTimeUtc();
     for (const auto &step : definition.steps) run.steps.insert(step.id, {});
     execution.metrics = std::move(metrics);

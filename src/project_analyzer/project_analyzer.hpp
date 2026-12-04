@@ -55,6 +55,7 @@ public:
 
 signals:
     void changed();
+    void analysisCompleted(const QString &projectId, bool success);
     void progress(const QString &status);
     void answerReady(const ProjectAnalysis::Answer &answer, bool central);
 

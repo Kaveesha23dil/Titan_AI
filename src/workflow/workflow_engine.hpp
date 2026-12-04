@@ -37,7 +37,7 @@ struct Step {
     int x{}, y{};
 };
 struct Trigger {
-    enum class Kind { Manual, Once, Daily, Weekly, Monthly, Interval, Threshold };
+    enum class Kind { Manual, Once, Daily, Weekly, Monthly, Interval, Threshold, Notification };
     Kind kind{};
     QDateTime start;
     QString zone;
@@ -45,6 +45,7 @@ struct Trigger {
     QString metric;
     double threshold{90};
     int durationSeconds{60};
+    QString notificationEvent{};
 };
 struct Definition {
     QString id, name, description;
@@ -102,6 +103,7 @@ struct Run {
     Definition definition;
     QDateTime started, ended;
     QByteArray approval;
+    bool notificationTriggered{};
     State state{State::Running};
     QMap<QString, StepRun> steps;
     QJsonObject json() const;
@@ -115,7 +117,7 @@ public:
     const WorkflowActionRegistry &registry() const { return m_registry; }
     using Journal = std::function<bool(const QJsonObject &)>;
     QString start(const Definition &definition, const QByteArray &approval, QJsonObject metrics = {},
-                  const Journal &journal = {});
+                  const Journal &journal = {}, bool notificationTriggered = false);
     void setLimits(int workflows, int actions);
     void cancel(const QString &id);
     void setPaused(const QString &id, bool paused);

@@ -21,9 +21,11 @@ public:
     explicit WorkflowPage(Agent &agent, QWidget *parent = nullptr);
     void shutdown() { m_engine.shutdown(); }
     QList<Workflow::Definition> savedWorkflows() const { return m_scheduler.definitions(); }
+    void acceptNotification(const QString &id, const QString &kind) { m_scheduler.acceptNotification(id, kind); }
     void receiveRequest(const QString &request);
 signals:
     void notification(const QString &message);
+    void executionReported(const QJsonObject &record, bool popup);
 private:
     void load(Workflow::Definition definition);
     void edit(const std::function<void(Workflow::Definition &)> &change);

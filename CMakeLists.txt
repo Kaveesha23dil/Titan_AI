@@ -19,7 +19,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Find Qt6 dependencies
-find_package(Qt6 REQUIRED COMPONENTS Core Network Sql Widgets Multimedia MultimediaWidgets TextToSpeech Test)
+find_package(Qt6 REQUIRED COMPONENTS Core Network Sql DBus Widgets Multimedia MultimediaWidgets TextToSpeech Test)
 
 set(TITANAI_MONITORING_SOURCES
     src/monitoring/system_metrics_collector.cpp
@@ -44,11 +44,19 @@ set(TITANAI_MEMORY_SOURCES
     src/memory/memory_manager.cpp
 )
 
+set(TITANAI_NOTIFICATION_SOURCES
+    src/notifications/notification_store.cpp
+    src/notifications/notification_manager.cpp
+    src/notifications/notification_sources.cpp
+)
+
 # Add target executable
 add_executable(TitanAI
     src/main.cpp
     resources.qrc
     src/gui/main_window.cpp
+    src/gui/notification_page.cpp
+    ${TITANAI_NOTIFICATION_SOURCES}
     src/gui/memory_page.cpp
     ${TITANAI_MEMORY_SOURCES}
     src/gui/performance_page.cpp
@@ -128,6 +136,7 @@ target_include_directories(TitanAI PRIVATE
 
 target_link_libraries(TitanAI PRIVATE
     Qt6::Core
+    Qt6::DBus
     Qt6::Sql
     Qt6::Network
     Qt6::Widgets
@@ -285,3 +294,16 @@ target_include_directories(titanai_memory_tests PRIVATE src)
 target_link_libraries(titanai_memory_tests PRIVATE Qt6::Core Qt6::Network Qt6::Sql Qt6::Test)
 target_compile_options(titanai_memory_tests PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME titanai_memory_tests COMMAND titanai_memory_tests)
+
+add_executable(titanai_notification_tests
+    tests/notifications/test_notifications.cpp
+    ${TITANAI_NOTIFICATION_SOURCES}
+    src/gui/notification_page.cpp
+    src/llm/ollama_client.cpp
+)
+target_include_directories(titanai_notification_tests PRIVATE src)
+target_link_libraries(titanai_notification_tests PRIVATE
+    Qt6::Core Qt6::DBus Qt6::Network Qt6::Sql Qt6::Test Qt6::Widgets)
+target_compile_options(titanai_notification_tests PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME titanai_notification_tests COMMAND titanai_notification_tests)
+set_tests_properties(titanai_notification_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

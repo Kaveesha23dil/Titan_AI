@@ -232,6 +232,7 @@ void Assistant::approve()
     dispatch([=](const Repository &repo) { return repo.apply(operation, fingerprint); },
              [this, operation](Result result) {
         logOperation(operation.action, result.ok());
+        emit operationCompleted(actionName(operation.action), result.ok());
         if (!result.ok()) emit notice(result.error);
         else {
             const auto suffix = operation.action == Action::Commit || operation.action == Action::Resolve

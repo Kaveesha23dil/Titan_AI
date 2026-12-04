@@ -305,6 +305,7 @@ void ProjectAnalyzer::scan(bool embed, bool rebuild)
             m_job = Job::Idle;
             if (found->root.isEmpty()) {
                 emit progress("Project directory is unavailable.");
+                emit analysisCompleted(m_active, false);
                 emit changed();
                 return;
             }
@@ -317,6 +318,7 @@ void ProjectAnalyzer::scan(bool embed, bool rebuild)
                 const auto status = m_vectors.isEmpty() ? QStringLiteral("Scan complete · exact search ready")
                     : QStringLiteral("Scan complete · %1 cached vectors").arg(m_vectors.size());
                 emit progress(status);
+                emit analysisCompleted(m_active, true);
                 emit changed();
             }
         }, Qt::QueuedConnection);
@@ -391,6 +393,7 @@ void ProjectAnalyzer::finishIndexing(const QString &status)
     m_pending.clear();
     saveVectors();
     emit progress(status);
+    emit analysisCompleted(m_active, true);
     emit changed();
 }
 

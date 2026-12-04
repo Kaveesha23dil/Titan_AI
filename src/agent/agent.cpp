@@ -174,6 +174,14 @@ void Agent::answerWithMemory(const QString &message, const QString &query, bool 
     });
 }
 
+bool Agent::isNotificationQuery(const QString &message)
+{
+    static const QRegularExpression notificationIntent(
+        QStringLiteral(R"(^\s*(?:(?:please\s+)?(?:summarize|show|list|review|which)\b.{0,100}\b(?:notifications|system alerts|workflows failed)\b|what happened while i was away\b))"),
+        QRegularExpression::CaseInsensitiveOption);
+    return notificationIntent.match(message).hasMatch();
+}
+
 void Agent::sendMessage(const QString &message)
 {
     static const QRegularExpression createMemory(
@@ -217,6 +225,12 @@ void Agent::sendMessage(const QString &message)
     }
 
     m_chatHistoryManager.appendMessage(QStringLiteral("user"), message);
+
+    if (isNotificationQuery(message)) {
+        emit responseReceived(QStringLiteral("Review the matching inbox records and summary in Smart Notifications."));
+        emit notificationSummaryRequested(message);
+        return;
+    }
 
     static const QRegularExpression workflowIntent(
         QStringLiteral(R"(^\s*(?:(?:please\s+)?(?:create|build|set up) (?:an? |the )?(?:automation|workflow)\b)"
