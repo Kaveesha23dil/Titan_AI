@@ -33,7 +33,7 @@ public:
     void sendImagePrompt(const QString &prompt, const QList<QByteArray> &encodedImages, const QString &modelOverride = QString());
     using Completion = std::function<void(const QString &content, const QString &error)>;
     QNetworkReply *requestCompletion(const QString &prompt, int timeoutMs = 0, QNetworkAccessManager *transport = nullptr,
-                           bool structuredJson = false, Completion completion = {});
+                           bool structuredJson = false, Completion completion = {}, const QString &systemContext = {});
     void cancelCompletion();
     void requestImageCompletion(const QString &prompt, const QList<QByteArray> &encodedImages, const QString &modelOverride = QString());
     void setModel(const QString &model);

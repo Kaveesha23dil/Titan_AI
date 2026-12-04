@@ -217,6 +217,23 @@ class TitanAiTestSuite : public QObject {
     Q_OBJECT
 
 private slots:
+    void testMemoryIntentRoutesToReviewBeforeToolDispatch() {
+        Agent agent;
+        QSignalSpy draft(&agent, &Agent::memoryRequested);
+        QSignalSpy response(&agent, &Agent::memoryResponseReceived);
+        QSignalSpy terminal(&agent, &Agent::terminalProposalReady);
+        QSignalSpy workflow(&agent, &Agent::workflowRequested);
+        const auto session = agent.chatHistoryManager().currentSession();
+        agent.sendMessage("Remember that run uname every morning is a note.");
+        QCOMPARE(draft.size(), 1);
+        QCOMPARE(draft.first().at(0).toString(), "create");
+        QCOMPARE(draft.first().at(1).toString(), "run uname every morning is a note.");
+        QCOMPARE(response.size(), 1);
+        QVERIFY(terminal.isEmpty());
+        QVERIFY(workflow.isEmpty());
+        QCOMPARE(agent.chatHistoryManager().currentSession().messages.size(), session.messages.size());
+    }
+
     void testProjectAnalyzerRoutesChatToSelectedSource() {
         QTemporaryDir project;
         QVERIFY(project.isValid());

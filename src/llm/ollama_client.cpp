@@ -193,7 +193,7 @@ void OllamaClient::sendChatMessage(const QJsonObject &userMessageObj)
 }
 
 QNetworkReply *OllamaClient::requestCompletion(const QString &prompt, int timeoutMs, QNetworkAccessManager *transport,
-                                               bool structuredJson, Completion completion)
+                                               bool structuredJson, Completion completion, const QString &systemContext)
 {
     QString trimmedPrompt = prompt.trimmed();
     if (trimmedPrompt.isEmpty()) {
@@ -206,6 +206,9 @@ QNetworkReply *OllamaClient::requestCompletion(const QString &prompt, int timeou
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
 
     QJsonArray messages;
+    if (!systemContext.isEmpty())
+        messages.append(QJsonObject{{QStringLiteral("role"), QStringLiteral("system")},
+                                    {QStringLiteral("content"), systemContext}});
     QJsonObject userMessageObj;
     userMessageObj[QStringLiteral("role")] = QStringLiteral("user");
     userMessageObj[QStringLiteral("content")] = trimmedPrompt;

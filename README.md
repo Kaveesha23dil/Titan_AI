@@ -537,3 +537,7 @@ This project is licensed under the [MIT License](LICENSE).
 ### AI Workflow Automation
 
 Open **AI Workflow Automation** in the sidebar to build workflows from a natural-language request or a visual action canvas. Combine approved folder backups, Git status, project reports, performance metrics, desktop app launches, and local notifications. Review the workflow before running it or arming an in-session schedule. See the [Workflow Automation guide](docs/workflow-automation.md) for actions, conditions, schedules, imports, and approval behavior.
+
+### Personal AI Memory
+
+Open **AI Memory** to opt in, approve notes, inspect what TitanAI remembers, and manage deletion or export. Saved notes can be global or scoped to a project, conversation, or selected workflow. TitanAI combines keyword search with optional local Ollama embeddings. See the [Personal AI Memory guide](docs/personal-memory.md) for approval, privacy, storage, and retrieval details.
